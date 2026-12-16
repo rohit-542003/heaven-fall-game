@@ -1,0 +1,15 @@
+export const CONFIG = {
+  gravityUp: 1460,
+  gravityFall: 2380,
+  maxFallSpeed: 1580,
+  fallCloudDelay: 1.5,
+  maxJumps: 3,
+  jumpForce: 745,
+  moveSpeed: 395,
+  groundAccel: 3900,
+  airAccel: 2650,
+  coyoteTime: 0.1,
+  jumpBuffer: 0.12,
+  pixelsPerMeter: 22,
+  particlePoolSize: 240,
+} as const;

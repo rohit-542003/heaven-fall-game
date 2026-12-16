@@ -125,7 +125,14 @@ export interface WorldState {
   nextRockId: number;
   terrainSeed: number;
   rockPalette: number[];
-  terrainBounds: string;
+  terrainBounds: {
+    left: number;
+    right: number;
+    topStart: number;
+    topEnd: number;
+    bottomStart: number;
+    bottomEnd: number;
+  } | null;
   cells: Map<string, Rock>;
   highestRockY: number;
   lowestRockY: number;

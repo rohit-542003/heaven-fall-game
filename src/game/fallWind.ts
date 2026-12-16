@@ -1,4 +1,4 @@
-import { CONFIG } from './engine';
+import { CONFIG } from './config';
 import type { WorldState } from './types';
 
 // Low, shared turbulence with a separate airy rustle at each ear.
