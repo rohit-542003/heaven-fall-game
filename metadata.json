@@ -1,5 +1,5 @@
 {
-  "name": "Skybound: Endless Climb",
+  "name": "HeavenFall",
   "description": "A 2D endless vertical climbing and falling platformer where a lone explorer leaps across floating sky rocks.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

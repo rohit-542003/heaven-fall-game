@@ -1,6 +1,61 @@
+import { DragonMixer } from './dragonMixer';
+import { binaryUrl } from './assets';
+import { FallWind } from './fallWind';
+import { Music } from './music';
+import type { WorldState } from './types';
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private dragons = new DragonMixer();
+  private wind = new FallWind();
+  private music = new Music();
+  private effects?: GainNode;
+
+  public unlock() {
+    const ctx = this.ensureContext();
+    if (ctx) {
+      this.dragons.prepare(ctx);
+      void this.music.prepare(ctx,binaryUrl('audio/exploration-theme.mp3'));
+    }
+  }
+
+  public unlockOnInput() {
+    if(this.ctx?.state!=='running') this.unlock();
+  }
+
+  public setMusicVolume(level:number) {
+    this.music.setVolume(level);
+  }
+
+  public sync(world: WorldState) {
+    if (!this.muted && this.ctx?.state === 'running' && !document.hidden) {
+      this.dragons.sync(this.ctx, world);
+      this.wind.sync(this.ctx,world);
+      this.music.sync(this.ctx,world);
+    } else {
+      this.stop();
+    }
+  }
+
+  public stop() {
+    this.dragons.stop();
+    this.wind.stop();
+    this.music.stop();
+    // Include short effects and any queued milestone notes in pause/mute.
+    if (this.effects) {
+      this.effects.gain.setTargetAtTime(0,this.effects.context.currentTime,.005);
+      this.effects=undefined;
+    }
+  }
+
+  private effectOutput(ctx:AudioContext) {
+    if (!this.effects) {
+      this.effects=ctx.createGain();
+      this.effects.connect(ctx.destination);
+    }
+    return this.effects;
+  }
 
   public isMuted(): boolean {
     return this.muted;
@@ -8,10 +63,12 @@ class SoundEngine {
 
   public setMuted(next: boolean): void {
     this.muted = next;
+    if (next) this.stop();
   }
 
   public toggleMuted(): boolean {
-    this.muted = !this.muted;
+    this.setMuted(!this.muted);
+    if (!this.muted) this.unlock();
     return this.muted;
   }
 
@@ -47,7 +104,7 @@ class SoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.effectOutput(ctx));
     osc.start(now);
     osc.stop(now + 0.13);
   }
@@ -68,7 +125,7 @@ class SoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09 + w * 0.09);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.effectOutput(ctx));
     osc.start(now);
     osc.stop(now + 0.2);
   }
@@ -87,7 +144,7 @@ class SoundEngine {
       gain.gain.setValueAtTime(0.06, start);
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.effectOutput(ctx));
       osc.start(start);
       osc.stop(start + 0.24);
     });

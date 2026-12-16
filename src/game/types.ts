@@ -1,6 +1,6 @@
-export type GamePhase = 'title' | 'playing' | 'paused';
+export type GamePhase = 'title' | 'playing' | 'paused' | 'dying' | 'dead';
 
-export type ExplorerStatus = 'Climbing' | 'Ascending' | 'Falling' | 'Freefall';
+export type ExplorerStatus = 'Climbing' | 'Ascending' | 'Falling' | 'Freefall' | 'Swinging' | 'Hanging' | 'Scaling';
 
 export interface RockPoint {
   x: number;
@@ -14,6 +14,10 @@ export interface Rock {
   w: number;
   h: number;
   isStarter: boolean;
+  appearance: number;
+  spurs?: number[];
+  dragon?: { facing: 1 | -1; age: number; aim: number; turn?: number; variant: number; scale: number };
+  rootSwing?: { phase:number; pivot:number; angle:number; speed:number };
   dipOffset: number;
   dipVel: number;
   mossHue: number;
@@ -59,13 +63,22 @@ export interface Player {
   facing: 1 | -1;
   grounded: boolean;
   coyoteTimer: number;
+  jumpsRemaining: number;
   jumpBufferTimer: number;
   scaleX: number;
   scaleY: number;
   walkPhase: number;
+  landingTime: number;
   scarfWave: number;
   peakFallSpeed: number;
   landedRockId: number | null;
+  slope?: number;
+  grip?: {
+    rock:Rock; index:number; distance:number; lean:number; pull:number; stride:number; climbing:boolean;
+    catchHand?: 1 | -1; catchTime?:number;
+  };
+  grabLocked?: boolean;
+  launchTime?: number;
 }
 
 export interface Camera {
@@ -79,6 +92,10 @@ export interface InputSnapshot {
   right: boolean;
   jumpHeld: boolean;
   jumpJustPressed: boolean;
+  grabHeld?: boolean;
+  grabPressed?: boolean;
+  climb?: boolean;
+  descend?: boolean;
 }
 
 export interface StepEvents {
@@ -88,17 +105,34 @@ export interface StepEvents {
   milestoneMeters: number | null;
 }
 
+export interface StoneChip {
+  x: number;
+  y: number;
+  angle: number;
+  size: number;
+  life: number;
+}
+
 export interface WorldState {
+  chips: StoneChip[];
   player: Player;
   camera: Camera;
   rocks: Rock[];
   clouds: Cloud[];
+  descent: { elapsed:number; distance:number; cloudDistance:number; mist:number };
   particles: Particle[];
   particleCursor: number;
   nextRockId: number;
+  terrainSeed: number;
+  rockPalette: number[];
+  terrainBounds: string;
+  cells: Map<string, Rock>;
   highestRockY: number;
   lowestRockY: number;
   startY: number;
+  dead: boolean;
+  deathTime: number;
+  peakMeters: number;
   currentMeters: number;
   bestMeters: number;
   highestMilestone: number;

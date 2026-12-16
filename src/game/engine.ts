@@ -1,3 +1,8 @@
+import { mountainCode, mountainShape } from './mountains';
+import { dragonScale, updateDragons } from './dragons';
+import { stepRoots } from './rootPhysics';
+import { surfaceY } from './surface';
+import type { LandingPhysics } from './landingPhysics';
 import type {
   Cloud,
   ExplorerStatus,
@@ -14,6 +19,8 @@ export const CONFIG = {
   gravityUp: 1460,
   gravityFall: 2380,
   maxFallSpeed: 1580,
+  fallCloudDelay: 1.5,
+  maxJumps: 3,
   jumpForce: 745,
   moveSpeed: 395,
   groundAccel: 3900,
@@ -21,10 +28,6 @@ export const CONFIG = {
   coyoteTime: 0.1,
   jumpBuffer: 0.12,
   pixelsPerMeter: 22,
-  upGenGapMin: 82,
-  upGenGapMax: 152,
-  downGenGapMin: 175,
-  downGenGapMax: 295,
   particlePoolSize: 240,
 } as const;
 
@@ -170,6 +173,7 @@ export function createRock(
     w,
     h,
     isStarter,
+    appearance: isStarter ? 5 : 0,
     dipOffset: 0,
     dipVel: 0,
     mossHue: 96 + rng() * 24,
@@ -196,87 +200,122 @@ export function createCloud(
   };
 }
 
-export function generateUpwardRocks(
-  world: WorldState,
-  targetY: number,
-  rng: () => number = Math.random
-): void {
-  let prevRock = world.rocks[0];
-  for (const r of world.rocks) {
-    if (r.y < prevRock.y) prevRock = r;
+// Each cell has its own random sequence, so revisiting unloaded terrain
+// restores the same ledges without storing the entire journey.
+// Pick local minima so the same nests appear regardless of streaming order.
+// A 5% candidate rate with eight neighbors leaves about 4.1% occupied.
+function hasDragonNest(seed:number,col:number,row:number) {
+  if(Math.abs(row)<2) return row===-1 && col===0;
+  if(row===-2 && Math.abs(col)<=1) return false;
+  const rank=mountainCode(seed^0x3f51,col,row);
+  if(rank>=.05*4294967296) return false;
+  for(let y=row-1;y<=row+1;y++) for(let x=col-1;x<=col+1;x++) {
+    if(Math.abs(y)<2 || (x===col && y===row)) continue;
+    if(mountainCode(seed^0x3f51,x,y)<=rank) return false;
   }
-
-  const halfSpan = Math.min(Math.max(world.viewportWidth * 0.42, 300), 500);
-
-  while (world.highestRockY > targetY) {
-    const gapY =
-      CONFIG.upGenGapMin + rng() * (CONFIG.upGenGapMax - CONFIG.upGenGapMin);
-    const nextY = world.highestRockY - gapY;
-    const altitudeMeters = Math.max(
-      0,
-      (world.startY - nextY) / CONFIG.pixelsPerMeter
-    );
-    const sizeScale = Math.max(0.66, 1 - altitudeMeters * 0.0011);
-    const w = (76 + rng() * 76) * sizeScale;
-    const h = 26 + rng() * 18;
-
-    const maxReachX = 225;
-    let nextX = prevRock.x + (rng() * 2 - 1) * maxReachX;
-    // Keep the immediate title-overlay corridor (-420..-150) framed to the left/right flanks
-    if (nextY < -150 && nextY > -420 && Math.abs(nextX) < 150) {
-      nextX = nextX >= 0 ? 155 + rng() * 65 : -155 - rng() * 65;
-    }
-    if (nextX < -halfSpan) nextX = -halfSpan + rng() * 130;
-    if (nextX > halfSpan) nextX = halfSpan - rng() * 130;
-
-    const rock = createRock(world.nextRockId++, nextX, nextY, w, h, false, rng);
-    world.rocks.push(rock);
-    prevRock = rock;
-    world.highestRockY = nextY;
-
-    // Occasional alternate route rock
-    if (rng() < 0.34) {
-      const sideDir = nextX > 0 ? -1 : 1;
-      const branchX = Math.max(
-        -halfSpan,
-        Math.min(halfSpan, nextX + sideDir * (155 + rng() * 145))
-      );
-      const branchY = nextY + (rng() - 0.5) * 38;
-      world.rocks.push(
-        createRock(
-          world.nextRockId++,
-          branchX,
-          branchY,
-          68 + rng() * 54,
-          24 + rng() * 12,
-          false,
-          rng
-        )
-      );
-    }
-  }
+  return true;
 }
 
-export function generateDownwardRocks(
-  world: WorldState,
-  targetY: number,
-  rng: () => number = Math.random
-): void {
-  const halfSpan = Math.min(Math.max(world.viewportWidth * 0.45, 320), 520);
+function cellRandom(seed: number, col: number, row: number) {
+  let state = seed ^ Math.imul(col, 0x9e3779b1) ^ Math.imul(row, 0x85ebca77);
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), state | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
-  while (world.lowestRockY < targetY) {
-    const gapY =
-      CONFIG.downGenGapMin + rng() * (CONFIG.downGenGapMax - CONFIG.downGenGapMin);
-    const nextY = world.lowestRockY + gapY;
-    const nextX = (rng() * 2 - 1) * halfSpan;
-    const w = 90 + rng() * 90;
-    const h = 28 + rng() * 16;
+const columnWidth = 540;
+// A held jump gains at most 190px. Shuffle one of each difficulty
+// per block so even distant rows can be located without walking the map.
+const rises = [120, 270, 420];
+const blockHeight = rises.reduce((sum, rise) => sum + rise);
+function rowY(seed: number, row: number) {
+  const block = Math.floor(row / 3);
+  const index = row - block * 3;
+  const base = block * blockHeight;
+  if (index === 0) return base;
+  // Introduce single, double, then triple jumps above the starter.
+  const random = cellRandom(seed ^ 0x7132, 0, block);
+  const first = block === -1 ? 2 : Math.floor(random() * 3);
+  const last = block === -1 ? 0 : (first + 1 + Math.floor(random() * 2)) % 3;
+  return base + (index === 1 ? rises[first] : blockHeight - rises[last]);
+}
+const rowAt = (y: number, seed: number) => {
+  let row = Math.floor(y / blockHeight) * 3;
+  while (rowY(seed, row + 1) <= y) row++;
+  return row;
+};
 
-    world.rocks.push(
-      createRock(world.nextRockId++, nextX, nextY, w, h, false, rng)
-    );
-    world.lowestRockY = nextY;
+// Shuffle once per run, reserving the waterfall for the starting island.
+function makeRockPalette(seed: number) {
+  const random = cellRandom(seed, 0, 0);
+  const palette = Array.from({ length: 16 }, (_, i) => i);
+  [palette[0], palette[5]] = [palette[5], palette[0]];
+  for (let i = palette.length - 1; i > 1; i--) {
+    const j = 1 + Math.floor(random() * i);
+    [palette[i], palette[j]] = [palette[j], palette[i]];
   }
+  return palette;
+}
+
+function streamRocks(world: WorldState) {
+  const {player, viewportWidth, viewportHeight} = world;
+  const halfWidth = viewportWidth / 2 + 540;
+  const halfHeight = Math.max(1500, viewportHeight / 2 + 650);
+  const left = Math.floor((player.x - halfWidth) / columnWidth);
+  const right = Math.ceil((player.x + halfWidth) / columnWidth);
+  const top = rowAt(player.y - halfHeight, world.terrainSeed);
+  const bottom = rowAt(player.y + halfHeight, world.terrainSeed) + 1;
+  const bounds = [left, right, top, bottom].join(',');
+  if (bounds === world.terrainBounds) return;
+  world.terrainBounds = bounds;
+
+  const cells = new Map<string, Rock>();
+  const rocks: Rock[] = [];
+  for (let row = top; row <= bottom; row++) {
+    const centerY = rowY(world.terrainSeed, row);
+    for (let col = left; col <= right; col++) {
+      if (row === 0 && col === 0) continue;
+      const key = col + ',' + row;
+      let rock = world.cells.get(key);
+      if (!rock) {
+        const random = cellRandom(world.terrainSeed, col, row);
+        const firstNest = row === -1 && col === 0;
+        const hasNest = hasDragonNest(world.terrainSeed,col,row);
+        const code = mountainCode(world.terrainSeed, col, row);
+        const shape = mountainShape(code, hasNest, row > 0);
+        // Leave 16px clear on each side of a cell, even for wide nests.
+        // ±115 caps adjacent centers at 770px across and 500px diagonally.
+        const drift = Math.min(115, (columnWidth - shape.width) / 2 - 16);
+        const centerX = (col + (row & 1) / 2) * columnWidth;
+        const roll = random();
+        // Keep the first safe ledge within one held jump from spawn.
+        const x = row === -1 && col === -1
+          ? -230 + roll * 35
+          : centerX + (2 * roll - 1) * drift;
+        const y = centerY + (random() - 0.5) * 24;
+        rock = createRock(world.nextRockId++, x, y, shape.width, shape.height, false, random);
+        rock.spurs = shape.spurs;
+        if (hasNest) {
+          rock.dragon = { facing: firstNest || random() < 0.5 ? 1 : -1, age: -1, aim: 0,
+            variant: code, scale: dragonScale(world.highestMilestone) };
+        }
+        // Each four-column by four-row neighborhood contains all 16 designs.
+        rock.appearance = world.rockPalette[(col * 4 + row) & 15];
+      }
+      cells.set(key, rock);
+      rocks.push(rock);
+    }
+  }
+  // Preserve fixed platforms like the starter when streaming procedural ones.
+  const previous = new Set(world.cells.values());
+  const fixed = world.rocks.filter(rock => !previous.has(rock));
+  world.cells = cells;
+  world.rocks = [...fixed, ...rocks];
+  world.highestRockY = Math.min(...rocks.map(r => r.y));
+  world.lowestRockY = Math.max(...rocks.map(r => r.y));
 }
 
 export function createInitialWorld(
@@ -289,7 +328,9 @@ export function createInitialWorld(
   const playerH = 44;
   const startY = -playerH / 2;
 
+  const terrainSeed = Math.floor(rng() * 4294967296);
   const world: WorldState = {
+    chips: [],
     player: {
       x: 0,
       y: startY,
@@ -300,10 +341,12 @@ export function createInitialWorld(
       facing: 1,
       grounded: true,
       coyoteTimer: CONFIG.coyoteTime,
+      jumpsRemaining: CONFIG.maxJumps,
       jumpBufferTimer: 0,
       scaleX: 1,
       scaleY: 1,
       walkPhase: 0,
+      landingTime: 0,
       scarfWave: 0,
       peakFallSpeed: 0,
       landedRockId: starter.id,
@@ -315,12 +358,20 @@ export function createInitialWorld(
     },
     rocks: [starter],
     clouds: [],
+    descent: { elapsed:0, distance:0, cloudDistance:0, mist:0 },
     particles: createParticlePool(),
     particleCursor: 0,
     nextRockId: 2,
+    terrainSeed,
+    rockPalette: makeRockPalette(terrainSeed),
+    terrainBounds: '',
+    cells: new Map(),
     highestRockY: 0,
     lowestRockY: 0,
     startY,
+    dead: false,
+    deathTime: 0,
+    peakMeters: 0,
     currentMeters: 0,
     bestMeters,
     highestMilestone: 0,
@@ -329,8 +380,7 @@ export function createInitialWorld(
     elapsed: 0,
   };
 
-  generateUpwardRocks(world, -2400, rng);
-  generateDownwardRocks(world, 1200, rng);
+  streamRocks(world);
 
   for (let i = 0; i < 28; i++) {
     world.clouds.push(createCloud(startY - 1900 + rng() * 3400, rng));
@@ -346,8 +396,7 @@ export function stepAmbientTitle(world: WorldState, dt: number): void {
 
   for (const c of world.clouds) {
     c.x += c.speed * clampedDt;
-    if (c.x > 1150) c.x = -1150;
-    if (c.x < -1150) c.x = 1150;
+
   }
 }
 
@@ -355,11 +404,12 @@ export function stepWorld(
   world: WorldState,
   input: InputSnapshot,
   rawDt: number,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  physics?: LandingPhysics
 ): StepEvents {
-  const dt = Math.min(rawDt, 0.05);
-  world.elapsed += dt;
-
+  // The first animation timestamp can predate initialization. A negative
+  // delta would fill the jump buffer and lift the climber off the starter.
+  const dt = Math.max(0,Math.min(rawDt, 0.05));
   const events: StepEvents = {
     jumped: false,
     landedImpact: 0,
@@ -367,16 +417,38 @@ export function stepWorld(
     milestoneMeters: null,
   };
 
+  if (world.dead) return events;
+  world.elapsed += dt;
   const p = world.player;
+
+  p.landingTime = Math.max(0, p.landingTime - dt);
 
   // Horizontal movement
   let moveDir = 0;
   if (input.left) moveDir -= 1;
   if (input.right) moveDir += 1;
-  if (moveDir !== 0) p.facing = moveDir as 1 | -1;
+  if (moveDir !== 0 && !p.grip) p.facing = moveDir as 1 | -1;
+
+  const held=stepRoots(world,input,dt,moveDir);
+  let support:Rock | undefined;
+  if(held) {
+    streamRocks(world);
+    physics?.sync(world);
+  } else {
+    support=movePlayer(world,input,dt,moveDir,events,rng,physics);
+  }
+
+  // Continue updating the world during a swing, including active dragons.
+  return finishStep(world,dt,events,support,physics);
+}
+
+function movePlayer(world:WorldState,input:InputSnapshot,dt:number,moveDir:number,
+  events:StepEvents,rng:()=>number,physics?:LandingPhysics) {
+  const p=world.player;
 
   const targetVx = moveDir * CONFIG.moveSpeed;
-  const accel = p.grounded ? CONFIG.groundAccel : CONFIG.airAccel;
+  p.launchTime=Math.max(0,(p.launchTime ?? 0)-dt);
+  const accel = p.grounded ? CONFIG.groundAccel : p.launchTime && !moveDir ? 280 : CONFIG.airAccel;
   if (p.vx < targetVx) {
     p.vx = Math.min(targetVx, p.vx + accel * dt);
   } else if (p.vx > targetVx) {
@@ -396,18 +468,26 @@ export function stepWorld(
     p.jumpBufferTimer = Math.max(0, p.jumpBufferTimer - dt);
   }
 
-  if (p.jumpBufferTimer > 0 && p.coyoteTimer > 0) {
+  // Walking off a ledge leaves both air jumps after the grace period.
+  if (!p.grounded && p.coyoteTimer === 0 && p.jumpsRemaining === CONFIG.maxJumps) {
+    p.jumpsRemaining--;
+  }
+  if (p.jumpBufferTimer > 0 && p.jumpsRemaining > 0) {
+    p.jumpsRemaining--;
     p.vy = -CONFIG.jumpForce;
+    p.peakFallSpeed = 0;
     p.grounded = false;
     p.coyoteTimer = 0;
     p.jumpBufferTimer = 0;
     p.landedRockId = null;
     p.scaleX = 0.8;
     p.scaleY = 1.24;
+    p.landingTime = 0;
     events.jumped = true;
     spawnDustBurst(world, p.x, p.y + p.h / 2, 7, 0.72, rng);
   }
 
+  const initialVy=p.vy;
   // Variable jump height cut when jump key released early while ascending
   if (!input.jumpHeld && p.vy < -220) {
     p.vy += CONFIG.gravityFall * 1.15 * dt;
@@ -423,39 +503,48 @@ export function stepWorld(
 
   const prevBottom = p.y + p.h / 2;
   p.x += p.vx * dt;
-  p.y += p.vy * dt;
+  // Integrate the ascent using average velocity. Using only the final
+  // velocity loses a full frame of lift on every low-frame-rate jump.
+  p.y += (initialVy<0 ? (initialVy+p.vy)*.5 : p.vy)*dt;
   const newBottom = p.y + p.h / 2;
 
-  // Generous horizontal sky corridor wrap
-  const corridorHalf = Math.min(Math.max(world.viewportWidth * 0.52, 420), 640);
-  if (p.x < -corridorHalf) p.x = corridorHalf;
-  if (p.x > corridorHalf) p.x = -corridorHalf;
+  streamRocks(world);
 
   // Walk cycle synced to distance traveled
   if (p.grounded && Math.abs(p.vx) > 20) {
     p.walkPhase += Math.abs(p.vx) * dt * 0.055;
   }
 
-  // One-way top collision against floating rocks
+  // Use the same landing response before and after WebAssembly loads.
+  physics?.sync(world);
+  // Follow the current slope uphill and downhill without treating every
+  // change of elevation as a new impact. Jumping clears grounded above.
+  const over=(rock:Rock)=>Math.abs(p.x-rock.x)<=rock.w*.5+p.w*.38;
+  let support=p.grounded ? world.rocks.find(r=>r.id===p.landedRockId && over(r)) : undefined;
   p.grounded = false;
   if (p.vy >= 0) {
-    for (const rock of world.rocks) {
-      const rockTop = rock.y + rock.dipOffset;
-      const withinX =
-        p.x + p.w * 0.38 >= rock.x - rock.w / 2 &&
-        p.x - p.w * 0.38 <= rock.x + rock.w / 2;
-
-      if (withinX && prevBottom <= rockTop + 12 && newBottom >= rockTop) {
+    support ??= physics ? physics.landing(p,prevBottom,newBottom) : world.rocks.find(rock => {
+      if(!over(rock)) return false;
+      const rockTop=surfaceY(rock,p.x);
+      return prevBottom<=rockTop+.5 && newBottom+.01>=rockTop;
+    });
+    if (support) {
+        const rock = support;
+        const rockTop = surfaceY(rock,p.x);
         const impactSpeed = Math.max(p.vy, p.peakFallSpeed);
         p.y = rockTop - p.h / 2;
         p.vy = 0;
         p.grounded = true;
+        p.launchTime=0;
+        p.jumpsRemaining = CONFIG.maxJumps;
 
         if (p.landedRockId !== rock.id || impactSpeed > 180) {
           const weight = Math.min(1, impactSpeed / CONFIG.maxFallSpeed);
           p.scaleX = 1.16 + weight * 0.28;
           p.scaleY = 0.84 - weight * 0.26;
-          rock.dipVel = 95 + weight * 270;
+          p.landingTime = 0.065 + weight * 0.095;
+          if (physics) physics.impact(world,rock,weight,rng);
+          else rock.dipVel = 95 + weight * 270;
           world.camera.trauma = Math.min(1, Math.max(world.camera.trauma, weight * 0.65));
           events.landedImpact = Math.max(0.15, weight);
           spawnDustBurst(
@@ -470,8 +559,6 @@ export function stepWorld(
 
         p.landedRockId = rock.id;
         p.peakFallSpeed = 0;
-        break;
-      }
     }
   }
 
@@ -480,13 +567,20 @@ export function stepWorld(
     spawnFallTrail(world, p.x, p.y, p.vy, rng);
   }
 
+  return support;
+}
+
+function finishStep(world:WorldState,dt:number,events:StepEvents,support?:Rock,physics?:LandingPhysics) {
+  const p=world.player;
+  const gripHeight=p.grip?.rock.dipOffset ?? 0;
   // Smooth squash-and-stretch recovery & scarf animation
   p.scaleX += (1 - p.scaleX) * Math.min(1, dt * 14);
   p.scaleY += (1 - p.scaleY) * Math.min(1, dt * 14);
   p.scarfWave += dt * (4.2 + Math.abs(p.vy) * 0.015 + Math.abs(p.vx) * 0.02);
 
-  // Rock landing spring physics
-  for (const rock of world.rocks) {
+  // Keep the original spring as a fallback on browsers without WASM.
+  if (physics) physics.advance(world, dt);
+  else for (const rock of world.rocks) {
     if (rock.dipOffset !== 0 || rock.dipVel !== 0) {
       rock.dipVel += (-rock.dipOffset * 185 - rock.dipVel * 14) * dt;
       rock.dipOffset += rock.dipVel * dt;
@@ -497,24 +591,30 @@ export function stepWorld(
     }
   }
 
-  // Bidirectional procedural generation (upward for climbing, downward for endless falls)
-  if (p.y - 1800 < world.highestRockY) {
-    generateUpwardRocks(world, p.y - 2400, rng);
-  }
-  if (p.y + 1400 > world.lowestRockY) {
-    generateDownwardRocks(world, p.y + 1800, rng);
-  }
+  if (support) p.y = surfaceY(support,p.x) - p.h / 2;
+  p.slope=support ? (surfaceY(support,p.x+6)-surfaceY(support,p.x-6))/12 : 0;
+  if (p.grip) p.y+=p.grip.rock.dipOffset-gripHeight;
 
-  // Prune rocks far from player while keeping starter rock intact
-  if (world.rocks.length > 260) {
-    world.rocks = world.rocks.filter(
-      (r) => Math.abs(r.y - p.y) < 3400 || r.isStarter
-    );
+  // Speed lines start immediately. Start the first cloud below the player
+  // only after an uninterrupted fall, even if a frame straddles the delay.
+  const descent=world.descent;
+  if (!p.grounded && !p.grip && p.vy>0) {
+    if (descent.elapsed===0) descent.cloudDistance=0;
+    descent.elapsed+=dt;
+    descent.distance+=p.vy*dt;
+    const throughClouds=Math.max(0,descent.elapsed-CONFIG.fallCloudDelay);
+    descent.cloudDistance+=p.vy*Math.min(dt,throughClouds);
+    descent.mist=Math.min(1,throughClouds/.1);
+  } else {
+    descent.elapsed=0;
+    descent.distance=0;
+    descent.mist=Math.max(0,descent.mist-dt*6);
+    if (!descent.mist) descent.cloudDistance=0;
   }
 
   // Smooth camera tracking both climbing and falling
   const leadY = p.vy > 520 ? 115 : -75;
-  const targetCamX = p.x * 0.32;
+  const targetCamX = p.x;
   const targetCamY = p.y + leadY;
   const followRateY = p.vy > 600 ? 10 : 6.5;
   world.camera.x += (targetCamX - world.camera.x) * Math.min(1, dt * 5);
@@ -524,8 +624,7 @@ export function stepWorld(
   // Clouds drift and recycle
   for (const c of world.clouds) {
     c.x += c.speed * dt;
-    if (c.x > 1150) c.x = -1150;
-    if (c.x < -1150) c.x = 1150;
+
     const parallaxCamY = world.camera.y * c.parallax;
     if (c.y - parallaxCamY > world.viewportHeight * 0.9) {
       c.y -= world.viewportHeight * 1.7;
@@ -547,6 +646,7 @@ export function stepWorld(
   // Height & Best Height tracking
   const meters = Math.max(0, Math.round((world.startY - p.y) / CONFIG.pixelsPerMeter));
   world.currentMeters = meters;
+  world.peakMeters = Math.max(world.peakMeters, meters);
 
   if (meters > world.bestMeters) {
     world.bestMeters = meters;
@@ -558,11 +658,17 @@ export function stepWorld(
     world.highestMilestone = milestone;
     events.milestoneMeters = milestone;
   }
+  updateDragons(world, dt);
 
   return events;
 }
 
 export function getExplorerStatus(world: WorldState): ExplorerStatus {
+  const grip=world.player.grip;
+  if(grip) {
+    if(grip.pull || grip.climbing) return 'Scaling';
+    return Math.abs(world.player.vx)>20 ? 'Swinging' : 'Hanging';
+  }
   if (world.player.grounded) return 'Climbing';
   if (world.player.vy > 680) return 'Freefall';
   if (world.player.vy > 110) return 'Falling';
