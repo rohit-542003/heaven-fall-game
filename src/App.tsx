@@ -1,5 +1,5 @@
 import { advanceDeath } from './game/death';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { soundEngine } from './game/audio';
 import {
   createInitialWorld,
@@ -12,6 +12,19 @@ import { renderRatio } from './game/resolution';
 import type { LandingPhysics } from './game/landingPhysics';
 import type { ThreeLandscape } from './game/threeLandscape';
 import type { GamePhase, HudSnapshot, WorldState } from './game/types';
+import { PauseScreen } from './ui/PauseScreen';
+import { TitleScreen } from './ui/TitleScreen';
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CrownIcon,
+  MutedIcon,
+  PauseIcon,
+  PeakIcon,
+  RestartIcon,
+  SpeakerIcon,
+} from './ui/icons';
+import { KeyCap } from './ui/KeyCap';
 
 const BEST_STORAGE_KEY = 'skybound_best_height_v1';
 const MUSIC_KEY = 'skybound_music_volume';
@@ -433,52 +446,66 @@ export default function App() {
       {/* Active Gameplay HUD */}
       {(phase === 'playing' || phase === 'paused') && (
         <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 min-[380px]:p-5 sm:p-7">
-          <div className="flex items-start justify-between gap-4">
-            {/* Top-left height & best telemetry */}
-            <div className="flex min-w-0 items-baseline gap-3 min-[380px]:gap-5 sm:gap-9 hud-text-shadow">
-              <div>
-                <div className="text-[11px] font-semibold tracking-[0.14em] text-sky-100/80 uppercase">
-                  Height
-                </div>
-                <div
-                  data-testid="current-height"
-                  className="font-mono-num whitespace-nowrap text-lg font-bold leading-none text-white min-[380px]:text-2xl sm:text-4xl"
-                >
-                  {hud.currentMeters} m
-                </div>
-              </div>
-
-              <div>
-                <div className="text-[11px] font-semibold tracking-[0.14em] text-amber-200/80 uppercase">
-                  Best
-                </div>
-                <div
-                  data-testid="best-height"
-                  className="font-mono-num whitespace-nowrap text-base font-bold leading-none text-amber-300 min-[380px]:text-xl sm:text-3xl"
-                >
-                  {hud.bestMeters} m
+          <div className="flex items-start justify-between gap-2 sm:gap-4">
+            {/* Top-left telemetry */}
+            <div className="hud-panel flex min-w-0 items-stretch">
+              <span className="w-1 shrink-0 bg-amber-400" />
+              <div className="flex items-center gap-2 px-2.5 py-2 min-[380px]:gap-2.5 min-[380px]:px-3 sm:gap-3 sm:px-4 sm:py-2.5">
+                <span className="hidden h-7 w-7 shrink-0 items-center justify-center bg-amber-400 text-[#081120] [clip-path:polygon(0_0,100%_0,100%_72%,72%_100%,0_100%)] min-[380px]:flex">
+                  <PeakIcon className="h-4 w-4" />
+                </span>
+                <div>
+                  <div className="hud-label text-sky-100/60">Height</div>
+                  <div
+                    data-testid="current-height"
+                    className="font-mono-num whitespace-nowrap text-base font-bold leading-none text-white min-[380px]:text-xl sm:text-3xl"
+                  >
+                    {hud.currentMeters} m
+                  </div>
                 </div>
               </div>
 
-              <div className="hidden sm:block">
-                <div className="text-[11px] font-semibold tracking-[0.14em] text-sky-100/75 uppercase">
-                  State
+              <div className="my-2 w-px bg-white/10" />
+
+              <div className="flex items-center gap-2 px-2.5 py-2 min-[380px]:gap-2.5 min-[380px]:px-3 sm:gap-3 sm:px-4 sm:py-2.5">
+                <span className="hidden h-7 w-7 shrink-0 items-center justify-center border border-amber-300/35 text-amber-300 [clip-path:polygon(0_0,100%_0,100%_72%,72%_100%,0_100%)] min-[380px]:flex">
+                  <CrownIcon className="h-4 w-4" />
+                </span>
+                <div>
+                  <div className="hud-label text-amber-200/65">Best</div>
+                  <div
+                    data-testid="best-height"
+                    className="font-mono-num whitespace-nowrap text-sm font-bold leading-none text-amber-300 min-[380px]:text-lg sm:text-2xl"
+                  >
+                    {hud.bestMeters} m
+                  </div>
                 </div>
-                <div
-                  data-testid="explorer-status"
-                  className={`text-sm font-semibold tracking-wide ${
-                    hud.status === 'Freefall'
-                      ? 'text-amber-300'
-                      : 'text-sky-50'
-                  }`}
-                >
-                  {hud.status}
+              </div>
+
+              <div className="my-2 hidden w-px bg-white/10 sm:block" />
+
+              <div className="hidden items-center px-4 py-2.5 sm:flex">
+                <div>
+                  <div className="hud-label text-sky-100/55">State</div>
+                  <div
+                    data-testid="explorer-status"
+                    className={`flex items-center gap-1.5 font-display text-lg font-bold uppercase leading-none tracking-[0.04em] ${
+                      hud.status === 'Freefall' ? 'text-amber-300' : 'text-sky-50'
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        hud.status === 'Freefall' ? 'bg-amber-300' : 'bg-sky-300'
+                      }`}
+                    />
+                    {hud.status}
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* Top-right compact square utility icon buttons */}
-            <div className="pointer-events-auto flex items-center gap-2">
+            {/* Top-right utility actions */}
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 tabIndex={-1}
@@ -487,22 +514,15 @@ export default function App() {
                   e.currentTarget.blur();
                   handleToggleMute();
                 }}
-                className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/20 bg-slate-900/75 text-white transition-colors hover:bg-slate-800/90 focus-visible:outline-2 focus-visible:outline-amber-400"
+                className="hud-action h-9 w-9 sm:h-10 sm:w-10"
                 title="Mute [M]"
               >
                 {muted ? (
-                  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M11 5L6 9H2v6h4l5 4V5z" />
-                    <line x1="23" y1="9" x2="17" y2="15" />
-                    <line x1="17" y1="9" x2="23" y2="15" />
-                  </svg>
+                  <MutedIcon className="h-4 w-4 sm:h-5 sm:w-5" />
                 ) : (
-                  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M11 5L6 9H2v6h4l5 4V5z" />
-                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                  </svg>
+                  <SpeakerIcon className="h-4 w-4 sm:h-5 sm:w-5" />
                 )}
+                <span className="hud-key" aria-hidden="true">M</span>
               </button>
 
               <button
@@ -513,13 +533,11 @@ export default function App() {
                   e.currentTarget.blur();
                   restartRun();
                 }}
-                className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/20 bg-slate-900/75 text-white transition-colors hover:bg-slate-800/90 focus-visible:outline-2 focus-visible:outline-amber-400"
+                className="hud-action h-9 w-9 sm:h-10 sm:w-10"
                 title="Restart [R]"
               >
-                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-                  <path d="M3 3v5h5" />
-                </svg>
+                <RestartIcon className="h-4 w-4 sm:h-5 sm:w-5" />
+                <span className="hud-key" aria-hidden="true">R</span>
               </button>
 
               <button
@@ -530,29 +548,57 @@ export default function App() {
                   e.currentTarget.blur();
                   togglePause();
                 }}
-                className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/20 bg-slate-900/75 text-white transition-colors hover:bg-slate-800/90 focus-visible:outline-2 focus-visible:outline-amber-400"
+                className="hud-action h-9 w-9 sm:h-10 sm:w-10"
                 title="Pause [P]"
               >
-                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
-                  <rect x="6" y="5" width="4" height="14" rx="1" />
-                  <rect x="14" y="5" width="4" height="14" rx="1" />
-                </svg>
+                <PauseIcon className="h-4 w-4 sm:h-5 sm:w-5" />
+                <span className="hud-key" aria-hidden="true">P</span>
               </button>
             </div>
           </div>
 
-          {/* Altitude milestone banner */}
+          {/* Altitude milestone toast */}
           {milestoneBanner !== null && phase === 'playing' && (
-            <div className="pointer-events-none absolute top-1/4 self-center hud-text-shadow text-center">
-              <div className="font-display text-2xl font-bold tracking-tight text-amber-200 sm:text-3xl">
-                {milestoneBanner} m Altitude Reached
+            <div className="pointer-events-none absolute left-1/2 top-[20%] -translate-x-1/2 text-center">
+              <div className="hud-toast min-w-[15rem] px-5 py-3 sm:min-w-[19rem] sm:px-7 sm:py-3.5">
+                <div className="hud-label text-amber-300">Milestone Reached</div>
+                <div className="mt-1 flex items-baseline justify-center gap-1.5">
+                  <span className="font-mono-num text-2xl font-bold leading-none text-white sm:text-4xl">
+                    {milestoneBanner}
+                  </span>
+                  <span className="font-display text-lg font-bold uppercase tracking-[0.04em] text-amber-200 sm:text-2xl">
+                    m Altitude
+                  </span>
+                </div>
               </div>
             </div>
           )}
 
           {phase==='playing' && ['Hanging','Swinging','Scaling'].includes(hud.status) && (
-            <div className="hidden self-center rounded-full bg-slate-950/75 px-5 py-2 text-sm font-medium text-white md:block [@media(any-pointer:coarse)]:hidden">
-              ← → Swing · ↑ ↓ Climb · Space Jump · E Drop
+            <div className="hud-chip hidden self-center px-4 py-2 md:block [@media(any-pointer:coarse)]:hidden">
+              <div className="flex items-center gap-3 text-[10.5px] font-bold uppercase tracking-[0.14em] text-sky-100/80">
+                <span className="inline-flex items-center gap-1">
+                  <KeyCap light>←</KeyCap>
+                  <KeyCap light>→</KeyCap>
+                  Swing
+                </span>
+                <span className="h-3 w-px bg-white/15" />
+                <span className="inline-flex items-center gap-1">
+                  <KeyCap light>↑</KeyCap>
+                  <KeyCap light>↓</KeyCap>
+                  Climb
+                </span>
+                <span className="h-3 w-px bg-white/15" />
+                <span className="inline-flex items-center gap-1">
+                  <KeyCap light>Space</KeyCap>
+                  Jump
+                </span>
+                <span className="h-3 w-px bg-white/15" />
+                <span className="inline-flex items-center gap-1">
+                  <KeyCap light>E</KeyCap>
+                  Drop
+                </span>
+              </div>
             </div>
           )}
           {/* Keep controls available on rotated phones and tablets. */}
@@ -574,11 +620,9 @@ export default function App() {
                   onPointerCancel={() => {
                     touchInputRef.current.left = false;
                   }}
-                  className="flex h-14 w-14 items-center justify-center rounded-xl border border-white/25 bg-slate-900/65 text-white active:scale-95"
+                  className="hud-touch h-14 w-14"
                 >
-                  <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M15 18l-6-6 6-6" />
-                  </svg>
+                  <ChevronLeftIcon className="h-6 w-6" />
                 </button>
                 <button
                   type="button"
@@ -595,11 +639,9 @@ export default function App() {
                   onPointerCancel={() => {
                     touchInputRef.current.right = false;
                   }}
-                  className="flex h-14 w-14 items-center justify-center rounded-xl border border-white/25 bg-slate-900/65 text-white active:scale-95"
+                  className="hud-touch h-14 w-14"
                 >
-                  <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M9 18l6-6-6-6" />
-                  </svg>
+                  <ChevronRightIcon className="h-6 w-6" />
                 </button>
               </div>
 
@@ -607,7 +649,7 @@ export default function App() {
                 <div className="flex flex-col gap-2">
                   {(['climb','descend','grab'] as const).map(action=>(
                     <button key={action} type="button"
-                      className="h-11 w-16 touch-none rounded-xl border border-white/30 bg-slate-900/75 text-xs font-bold text-white active:bg-teal-700"
+                      className="hud-touch h-11 w-16 font-display text-[11px] font-bold uppercase tracking-[0.08em]"
                       onPointerDown={e=>{
                         e.currentTarget.setPointerCapture(e.pointerId);
                         touchInputRef.current[action]=true;
@@ -636,7 +678,7 @@ export default function App() {
                 onPointerCancel={() => {
                   touchInputRef.current.jump = false;
                 }}
-                className="flex h-16 w-16 items-center justify-center rounded-xl border border-amber-300/50 bg-amber-500/90 text-sm font-bold text-slate-950 active:scale-95 sm:w-20"
+                className="hud-touch hud-touch--jump h-16 w-16 font-display text-base font-extrabold uppercase tracking-[0.08em] sm:w-20"
               >
                 Jump
               </button>
@@ -646,139 +688,25 @@ export default function App() {
         </div>
       )}
 
-      {/* Diegetic Title Screen Overlay */}
+
+      {/* Title screen */}
       {phase === 'title' && (
-        <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between px-6 py-10 sm:py-14 [@media(max-height:480px)]:py-3">
-          <div className="flex flex-col items-center text-center mt-2 sm:mt-4">
-            {/* Bespoke SVG Explorer Crest Emblem */}
-            <svg
-              viewBox="0 0 120 56"
-              className="mb-3 h-12 w-28 drop-shadow-[0_3px_10px_rgba(12,24,44,0.45)] [@media(max-height:480px)]:hidden"
-              aria-hidden="true"
-            >
-              <path
-                d="M12 44 L38 14 L56 32 L74 10 L108 44 Z"
-                fill="rgba(255,255,255,0.18)"
-                stroke="#f8fafc"
-                strokeWidth="2.2"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M38 14 L46 24 L38 22 L31 25 Z"
-                fill="#fbbf24"
-              />
-              <path
-                d="M74 10 L83 22 L74 19 L66 23 Z"
-                fill="#fbbf24"
-              />
-              <circle cx="60" cy="44" r="3" fill="#f8fafc" />
-            </svg>
-
-            <h1 className="font-display text-5xl font-extrabold tracking-tight text-white hud-text-shadow sm:text-6xl [@media(max-height:480px)]:text-4xl">
-              HeavenFall
-            </h1>
-            <p className="mt-2 max-w-md text-base font-medium text-sky-50/90 hud-text-shadow">
-              Climb the floating islands. Landing near a sleeping dragon wakes it. Jump over its fire to survive.
-            </p>
-
-            {hud.bestMeters > 0 && (
-              <div className="mt-3 text-sm font-semibold text-amber-200 hud-text-shadow">
-                Personal Best <span aria-hidden="true">·</span>{' '}
-                <span className="font-mono-num">{hud.bestMeters} m</span>
-              </div>
-            )}
-
-            <div className="pointer-events-auto mt-7 [@media(max-height:480px)]:mt-3">
-              <button
-                type="button"
-                data-start="true"
-                onClick={startGame}
-                className="rounded-lg bg-amber-400 px-8 py-3.5 text-base font-bold text-slate-950 shadow-lg transition-transform duration-150 hover:bg-amber-300 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-              >
-                Start Climb
-              </button>
-            </div>
-          </div>
-
-          <div className="text-center text-xs font-semibold tracking-wide text-slate-900/90 sm:text-sm [@media(any-pointer:coarse)]:hidden">
-            ← → Move · ↑ or Space Jump up to 3 times · P Pause
-            <div className="mt-1">E Grab or drop a root · ← → Swing · ↑ ↓ Climb · Space Jump off</div>
-          </div>
-        </div>
+        <TitleScreen bestMeters={hud.bestMeters} onStart={startGame} />
       )}
 
-      {/* Paused Modal */}
+      {/* Pause / Game Over takeover */}
       {(phase === 'paused' || phase === 'dead') && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/60 p-6">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pause-heading"
-            className="max-h-full w-full max-w-sm overflow-y-auto rounded-xl border border-slate-700/80 bg-[#10213a] p-7 text-slate-100 shadow-2xl"
-          >
-            <h2
-              id="pause-heading"
-              className="font-display text-3xl font-bold text-white"
-            >
-              {phase === 'dead' ? 'Game Over' : 'Climb Paused'}
-            </h2>
-
-            {phase === 'dead' && (
-              <p className="mt-2 text-sm text-orange-200">Caught in dragon fire. Jump when the dragon wakes to clear the flames.</p>
-            )}
-            <div className="mt-5 grid grid-cols-2 gap-4 border-y border-slate-700/70 py-4">
-              <div>
-                <div className="text-[11px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
-                  {phase === 'dead' ? 'Run peak' : 'Current Height'}
-                </div>
-                <div className="font-mono-num mt-1 text-2xl font-bold text-white">
-                  {phase === 'dead' ? worldRef.current.peakMeters : hud.currentMeters} m
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] font-semibold tracking-[0.12em] text-slate-400 uppercase">
-                  Best Height
-                </div>
-                <div className="font-mono-num mt-1 text-2xl font-bold text-amber-300">
-                  {hud.bestMeters} m
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5 flex items-center gap-3 text-sm">
-              <label htmlFor="music-volume" className="font-medium text-sky-100">Music</label>
-              <input id="music-volume" type="range" min={0} max={100} step={1}
-                value={musicVolume} onChange={e=>setMusicVolume(e.currentTarget.valueAsNumber)}
-                className="h-6 min-w-0 flex-1 cursor-pointer accent-amber-400" />
-              <output htmlFor="music-volume" className="w-11 text-right tabular-nums text-amber-200">
-                {musicVolume}%
-              </output>
-            </div>
-            <div className="mt-6 flex flex-col gap-2.5">
-              <button
-                type="button"
-                onClick={phase === 'dead' ? restartRun : togglePause}
-                className="w-full rounded-lg bg-amber-400 px-5 py-3 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-white"
-              >
-                {phase === 'dead' ? 'Try Again [R]' : 'Resume Climb'}
-              </button>
-              {phase === 'paused' && <button
-                type="button"
-                onClick={restartRun}
-                className="w-full rounded-lg border border-slate-600 bg-slate-800/80 px-5 py-2.5 text-sm font-semibold text-slate-100 transition-colors hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-white"
-              >
-                Restart From 0 m
-              </button>}
-              <button
-                type="button"
-                onClick={returnToTitle}
-                className="w-full rounded-lg px-5 py-2 text-sm font-medium text-slate-300 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-white"
-              >
-                Title Screen
-              </button>
-            </div>
-          </div>
-        </div>
+        <PauseScreen
+          dead={phase === 'dead'}
+          currentMeters={hud.currentMeters}
+          peakMeters={worldRef.current.peakMeters}
+          bestMeters={hud.bestMeters}
+          musicVolume={musicVolume}
+          onMusicVolumeChange={setMusicVolume}
+          onResumeToggle={togglePause}
+          onRestart={restartRun}
+          onTitle={returnToTitle}
+        />
       )}
     </main>
   );
