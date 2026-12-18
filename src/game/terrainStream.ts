@@ -1,5 +1,6 @@
-import { mountainCode, mountainShape } from './mountains';
+import { extraGapChance, mountainCode, mountainShape } from './mountains';
 import { dragonScale } from './dragons';
+import { CONFIG } from './config';
 import type { Rock, RockPoint, WorldState } from './types';
 
 export function createRock(
@@ -53,18 +54,34 @@ export function createRock(
   };
 }
 
-// Each cell has its own random sequence, so revisiting unloaded terrain
-// restores the same ledges without storing the entire journey.
-// Pick local minima so the same nests appear regardless of streaming order.
-// A 5% candidate rate with eight neighbors leaves about 4.1% occupied.
-function hasDragonNest(seed:number,col:number,row:number) {
-  if(Math.abs(row)<2) return row===-1 && col===0;
-  if(row===-2 && Math.abs(col)<=1) return false;
-  const rank=mountainCode(seed^0x3f51,col,row);
-  if(rank>=.05*4294967296) return false;
-  for(let y=row-1;y<=row+1;y++) for(let x=col-1;x<=col+1;x++) {
-    if(Math.abs(y)<2 || (x===col && y===row)) continue;
-    if(mountainCode(seed^0x3f51,x,y)<=rank) return false;
+// Preserve the original dragon nests and first milestone's isolated gaps.
+const nestRate = 0.05;
+function baseCellKind(seed: number, col: number, row: number, sparse: boolean) {
+  if (Math.abs(row) < 2) return row === -1 && col === 0 ? 'nest' : 'ledge';
+  if (row === -2 && Math.abs(col) <= 1) return 'ledge';
+  const rank = mountainCode(seed ^ 0x3f51, col, row);
+  const cutoff = nestRate + (sparse ? CONFIG.terrainGapCandidateRate : 0);
+  if (rank >= cutoff * 4294967296) return 'ledge';
+  for (let y = row - 1; y <= row + 1; y++) for (let x = col - 1; x <= col + 1; x++) {
+    if (Math.abs(y) < 2 || (x === col && y === row)) continue;
+    if (mountainCode(seed ^ 0x3f51, x, y) <= rank) return 'ledge';
+  }
+  return rank < nestRate * 4294967296 ? 'nest' : 'gap';
+}
+
+function extraGap(seed: number, col: number, row: number, chance: number) {
+  // Moving one cell in any of the eight directions changes col + 2*row
+  // by 1, 2 or 3 in magnitude. Two candidates can never be neighbors.
+  if ((col + 2 * row + seed) % 5 !== 0) return false;
+  if (mountainCode(seed ^ 0x7b19, col, row) >= chance * 4294967296) return false;
+
+  // Protect both approaches to nests and leave at least one ordinary
+  // diagonal landing above every platform, even across band boundaries.
+  for (let y = row - 1; y <= row + 1; y++) {
+    for (let x = col - 1; x <= col + 1; x++) {
+      if (x === col && y === row) continue;
+      if (baseCellKind(seed, x, y, true) !== 'ledge') return false;
+    }
   }
   return true;
 }
@@ -144,14 +161,20 @@ export function streamRocks(world: WorldState) {
   let lowest = -Infinity;
   for (let row = top; row <= bottom; row++) {
     const centerY = rowY(world.terrainSeed, row);
+    // Use the ledge altitude so preloaded platforms never disappear mid-jump.
+    const band = Math.floor(-centerY / (CONFIG.terrainBandMeters * CONFIG.pixelsPerMeter));
+    const chance = extraGapChance(band);
     for (let col = left; col <= right; col++) {
       if (row === 0 && col === 0) continue;
       const key = col + ',' + row;
       let rock = world.cells.get(key);
       if (!rock) {
+        const kind = baseCellKind(world.terrainSeed, col, row, band >= 1);
+        if (kind === 'gap') continue;
+        if (kind === 'ledge' && chance > 0 && extraGap(world.terrainSeed, col, row, chance)) continue;
         const random = cellRandom(world.terrainSeed, col, row);
         const firstNest = row === -1 && col === 0;
-        const hasNest = hasDragonNest(world.terrainSeed,col,row);
+        const hasNest = kind === 'nest';
         const code = mountainCode(world.terrainSeed, col, row);
         const shape = mountainShape(code, hasNest, row > 0);
         // Leave 16px clear on each side of a cell, even for wide nests.
@@ -160,7 +183,8 @@ export function streamRocks(world: WorldState) {
         const centerX = (col + (row & 1) / 2) * columnWidth;
         const roll = random();
         // Keep the first safe ledge within one held jump from spawn.
-        const x = row === -1 && col === -1
+        const firstLedge = row === -1 && col === -1;
+        const x = firstLedge
           ? -230 + roll * 35
           : centerX + (2 * roll - 1) * drift;
         const y = centerY + (random() - 0.5) * 24;
@@ -169,8 +193,15 @@ export function streamRocks(world: WorldState) {
         if (hasNest) {
           rock.dragon = { facing: firstNest || random() < 0.5 ? 1 : -1, age: -1, aim: 0,
             variant: code, scale: dragonScale(world.highestMilestone) };
+        } else {
+          // An independent roll keeps the placement and shape of every ledge intact.
+          const roots = mountainCode(world.terrainSeed ^ 0x2a87, col, row);
+          if (firstLedge || (roots >>> 16) < CONFIG.longRootRate * 65536) {
+            const range = CONFIG.longRootMaxMeters - CONFIG.longRootMinMeters;
+            rock.longRootLength = (CONFIG.longRootMinMeters + range * (roots & 65535) / 65535) * CONFIG.pixelsPerMeter;
+          }
         }
-        // Each four-column by four-row neighborhood contains all 16 designs.
+        // Keep the same design for each cell even when nearby ledges are absent.
         rock.appearance = world.rockPalette[(col * 4 + row) & 15];
       }
       cells.set(key, rock);

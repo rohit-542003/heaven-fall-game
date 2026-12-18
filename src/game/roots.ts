@@ -10,7 +10,16 @@ function rootLength(rock:Rock) {
 }
 
 export function rootExtent(rock:Rock) {
-  return Math.max(rock.h,rootLength(rock)+27);
+  return Math.max(rock.h,(rock.longRootLength ?? rootLength(rock))+27);
+}
+
+// A swinging tip may be visible or within reach long after its cliff
+// has left the viewport. Include wind as well as the pendulum arc.
+export function rootSideReach(rock: Rock) {
+  const swing = rock.rootSwing;
+  if (!swing && !rock.longRootLength) return 0;
+  const length = rock.longRootLength ?? rootLength(rock);
+  return length * (.04 + (swing ? Math.abs(Math.sin(swing.angle)) : 0));
 }
 
 // Stable per mountain, independent of load order and gameplay randomness.
@@ -32,9 +41,10 @@ export function growRoots(rock:Rock) {
     const anchor=rock.w*side*(wet ? .32 : (i<2 ? .25 : .075)+.07*random());
     const reach=side*rock.w*(wet ? .115 : i<2 ? .10+.085*random() :
       rock.appearance===5 ? -.04 : .03+.07*random());
-    const length=rootLength(rock)*(i===0 ? 1 : .46+.49*random());
+    const long = i === 0 && rock.longRootLength !== undefined;
+    const length = i === 0 ? rock.longRootLength ?? rootLength(rock) : rootLength(rock)*(.46+.49*random());
     const phase=random()*6.28;
-    const radius=scale*(2.55+random()*1.4);
+    const radius=(long ? Math.max(1.18,scale) : scale)*(2.55+random()*1.4);
     const twist=random()*6.28;
     const knots:Knot[]=[];
     const steps=Math.ceil(length/3.4)+10;
@@ -49,12 +59,12 @@ export function growRoots(rock:Rock) {
     for(let j=0;j<=steps;j++) {
       const t=j/steps;
       const arc=1-Math.pow(1-Math.min(1,t*2.7),3);
-      const wave=t*11+twist;
+      const wave=t*(long ? 24 : 11)+twist;
       const x=anchor+reach*arc+scale*(Math.sin(wave)*3.2+Math.sin(wave*2.4)*1.3)*Math.min(t*8,1);
       const z=scale*(-20+Math.min(1,arc*1.27)*25+Math.sin(wave)*2.6);
       // Flared insertion, a woody knot at a fork, then taper under gravity.
       const swelling=1+.28*Math.exp(-((t-joint)**2)/.0016)+.88*Math.exp(-t*11);
-      const r=radius*Math.pow(1-t,1.12)*swelling*(.95+.11*Math.sin(wave*2)+.08*growth())
+      const r=radius*Math.pow(1-t,long ? .68 : 1.12)*swelling*(.95+.11*Math.sin(wave*2)+.08*growth())
         *Math.min(1,t*18);
       knots.push({x,y:4+t*length,z,radius:r});
     }

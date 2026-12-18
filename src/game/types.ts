@@ -16,6 +16,7 @@ export interface Rock {
   isStarter: boolean;
   appearance: number;
   spurs?: number[];
+  longRootLength?: number;
   dragon?: { facing: 1 | -1; age: number; aim: number; turn?: number; variant: number; scale: number };
   rootSwing?: { phase:number; pivot:number; angle:number; speed:number };
   dipOffset: number;

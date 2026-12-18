@@ -1,6 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { skyFrame, skyStage, spaceDepth } from './skyProgress';
+import { cloudCover, skyFrame, skyStage, spaceDepth } from './skyProgress';
+
+test('clouds thicken below spawn at each 100 m milestone and clear on the return climb', () => {
+  assert.equal(cloudCover(-1000), 0);
+  assert.equal(cloudCover(0), 0);
+  assert.equal(cloudCover(79), 0);
+  for (let depth = 100; depth <= 10000; depth += 100) {
+    const before = cloudCover(depth - 21);
+    const during = cloudCover(depth - 10);
+    const after = cloudCover(depth);
+    assert.ok(before < during && during < after && after < 1);
+    assert.equal(cloudCover(depth + 79), after);
+    assert.equal(cloudCover(depth - 100), before);
+  }
+  assert.ok(cloudCover(1e9) <= 1);
+  assert.equal(cloudCover(0), 0);
+});
 
 test('the distant ground stays outside the sky on climbs and falls',()=>{
   for(const [w,h] of [[390,844],[960,540],[1024,768],[3440,1440]]) {

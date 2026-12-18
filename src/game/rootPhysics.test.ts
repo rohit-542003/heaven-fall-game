@@ -2,12 +2,41 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInitialWorld, stepWorld, CONFIG } from './engine';
 import { createLandingPhysics } from './landingPhysics';
-import { rootsFor } from './roots';
+import { rootsFor, rootSideReach } from './roots';
 import { surfaceY } from './surface';
 import { stepRoots } from './rootPhysics';
 
 const fixed=()=>.5;
 const idle={left:false,right:false,jumpHeld:false,jumpJustPressed:false};
+
+test('a long root can be caught near its tip, swung offscreen and climbed to the ledge', async t => {
+  const rapier = await createLandingPhysics();
+  t.after(() => rapier.dispose());
+  for (const physics of [undefined, rapier]) {
+    const w = createInitialWorld(360, 640, 0, fixed);
+    const rock = w.cells.get('-1,-1')!;
+    const root = rootsFor(rock)[0];
+    const p = w.player;
+    const tip = root.knots.at(-2)!;
+    w.elapsed = 4;
+    Object.assign(p, { x: rock.x + tip.x - 9, y: rock.y + root.offset + tip.y + 32,
+      grounded: false, landedRockId: null, jumpsRemaining: 0 });
+    stepWorld(w, { ...idle, grabPressed: true }, 1/60, fixed, physics);
+    assert.equal(p.grip?.rock, rock);
+    assert.ok(p.grip!.distance > root.length - 10);
+    for (let i=0; i<82; i++) stepWorld(w, { ...idle, left: true }, 1/60, fixed, physics);
+    assert.ok(Math.abs(p.x - rock.x) > w.viewportWidth);
+    assert.ok(Math.abs(p.x - rock.x) < rock.w*.6 + rootSideReach(rock) + 15);
+    // Release and catch the rotating stem well outside the old cliff bounds.
+    stepWorld(w, { ...idle, grabPressed: true }, 1/60, fixed, physics);
+    assert.equal(Boolean(p.grip), false);
+    stepWorld(w, { ...idle, grabPressed: true }, 1/60, fixed, physics);
+    assert.equal(p.grip?.rock, rock);
+    for (let i=0; i<500 && p.grip; i++) stepWorld(w, { ...idle, climb: true }, 1/60, fixed, physics);
+    assert.equal(p.landedRockId, rock.id);
+    assert.equal(p.jumpsRemaining, CONFIG.maxJumps);
+  }
+});
 
 function underRoot(nest=false) {
   const w=createInitialWorld(820,640,0,fixed);

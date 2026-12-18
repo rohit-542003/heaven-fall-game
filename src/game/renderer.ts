@@ -4,10 +4,10 @@ import { textureUrl } from './assets';
 import { drawDragon } from './drawDragon';
 import { drawExplorer } from './drawExplorer';
 import { drawWaterfall } from './waterfall';
-import { drawRoots, rootExtent } from './roots';
+import { drawRoots, rootExtent, rootSideReach } from './roots';
 import { surfaceOffset, surfaceProfile } from './surface';
 import { CONFIG } from './config';
-import { planetLayout, skyFrame, skyStage, spaceDepth } from './skyProgress';
+import { cloudCover, planetLayout, skyFrame, skyStage, spaceDepth } from './skyProgress';
 import type { Rock, WorldState } from './types';
 import type { ThreeLandscape } from './threeLandscape';
 
@@ -224,6 +224,7 @@ function drawClouds(
   world: WorldState,
   w: number,
   h: number,
+  cover: number,
   scene?: ThreeLandscape
 ): void {
   if (!clouds.complete || !clouds.naturalWidth) return;
@@ -252,13 +253,13 @@ function drawClouds(
     const x = c.x - world.camera.x * c.parallax;
     const sx = x - Math.floor(x / span + 0.5) * span + w / 2;
     const sy = h / 2 + c.y - world.camera.y * c.parallax;
-    const width = Math.min(c.w * (1 + c.parallax * 1.5), w * 0.82, h * 2);
+    const width = Math.min(c.w * (1 + c.parallax * 1.5) * (1 + .45 * cover), w * 0.82, h * 2);
     const sourceY = c.h > 51 ? 0 : 495;
     const sourceHeight = sourceY === 0 ? 480 : clouds.naturalHeight - sourceY;
     const height = width * sourceHeight / clouds.naturalWidth;
     if (sy < -height / 2 || sy > h + height / 2 || sx < -width / 2 || sx > w + width / 2) continue;
 
-    ctx.globalAlpha = c.alpha * (0.55 + c.parallax) * light;
+    ctx.globalAlpha = c.alpha * (0.55 + c.parallax) * light * (1 + .7 * cover);
     if (scene) {
       scene.plane(clouds, 0, sourceY, clouds.naturalWidth, sourceHeight, sx, sy, width, height, ctx.globalAlpha, c.parallax);
       continue;
@@ -269,8 +270,20 @@ function drawClouds(
   ctx.restore();
 }
 
-// Dense banks pass behind the ledges. A thin veil passes in front of
-// the stone but fades near the center so the next jump stays readable.
+// Bring in overlapping pairs behind the ledges. Fixed parallax anchors
+// keep the banks in place as the explorer crosses a milestone either way.
+const deepBanks = [
+  { x: 0.22, y: 0.58, scale: 1.14, depth: 0.24, wind: 12, opacity: 0.74, top: true },
+  { x: 0.78, y: 0.16, scale: 1.08, depth: 0.27, wind: -15, opacity: 0.69, top: false },
+  { x: 0.61, y: 0.88, scale: 1.28, depth: 0.33, wind: 17, opacity: 0.78, top: false },
+  { x: 0.13, y: 0.36, scale: 0.92, depth: 0.38, wind: -19, opacity: 0.72, top: true },
+  { x: 0.87, y: 0.46, scale: 1.13, depth: 0.46, wind: 21, opacity: 0.76, top: true },
+  { x: 0.34, y: 0.04, scale: 1.22, depth: 0.52, wind: -16, opacity: 0.82, top: false },
+  { x: 0.46, y: 0.67, scale: 1.05, depth: 0.61, wind: 24, opacity: 0.72, top: false },
+  { x: 0.95, y: 0.23, scale: 0.97, depth: 0.68, wind: -28, opacity: 0.74, top: true },
+];
+
+// A thin veil passes in front of the stone but fades near the center.
 const closeBanks = [
   { x: 0.12, y: 0.69, scale: 0.78, depth: 0.76, wind: 24, opacity: 0.87, top: true },
   { x: 0.91, y: 0.29, scale: 0.88, depth: 0.86, wind: -32, opacity: 0.76, top: false },
@@ -279,13 +292,13 @@ const closeBanks = [
 ];
 
 function drawCloseClouds(
-  ctx: CanvasRenderingContext2D, world: WorldState, w: number, h: number, foreground: boolean, scene?: ThreeLandscape
+  ctx: CanvasRenderingContext2D, world: WorldState, w: number, h: number, foreground: boolean,
+  cover: number, scene?: ThreeLandscape
 ) {
   if (!clouds.complete || !clouds.naturalWidth) return;
   const light = (1 - twilight(world) * 0.64)*(1-spaceDepth(upperSky(world)));
   ctx.save();
-  for (const bank of closeBanks) {
-    if ((bank.depth > 1) !== foreground) continue;
+  function drawBank(bank: typeof closeBanks[number], opacity: number) {
     const width = Math.min(w * 1.35, h * 1.52) * bank.scale;
     const sourceY = bank.top ? 0 : 495;
     const sourceHeight = bank.top ? 480 : clouds.naturalHeight - sourceY;
@@ -293,13 +306,23 @@ function drawCloseClouds(
     const x = wrapCenter(w * bank.x + world.elapsed * bank.wind - world.camera.x * bank.depth, w, width);
     const y = wrapCenter(h * bank.y - (world.camera.y + 110) * bank.depth, h, height);
     const edge = Math.min(1, Math.abs(x / w - 0.5) * 2);
-    ctx.globalAlpha = bank.opacity * light * (foreground ? 0.2 + 0.8 * edge * edge : 1);
+    ctx.globalAlpha = opacity * light * (foreground ? 0.2 + 0.8 * edge * edge : 1);
     if (scene) {
       scene.plane(clouds, 0, sourceY, clouds.naturalWidth, sourceHeight, x, y, width, height, ctx.globalAlpha, bank.depth);
-      continue;
+      return;
     }
     ctx.drawImage(clouds, 0, sourceY, clouds.naturalWidth, sourceHeight,
       x - width / 2, y - height / 2, width, height);
+  }
+  if (!foreground && cover > 0) {
+    const visible = cover * deepBanks.length;
+    for (let i = 0; i < visible; i++) {
+      const bank = deepBanks[i];
+      drawBank(bank, bank.opacity * Math.min(1, visible - i));
+    }
+  }
+  for (const bank of closeBanks) {
+    if ((bank.depth > 1) === foreground) drawBank(bank, bank.opacity);
   }
   ctx.restore();
 }
@@ -379,7 +402,8 @@ function drawRock(
 ): void {
   const sx = w / 2 + (rock.x - camX);
   const sy = h / 2 + (rock.y + rock.dipOffset - camY);
-  if (sy < -Math.max(175, rock.h * 1.2, rootExtent(rock)) || sy > h + 140 || sx < -rock.w - 40 || sx > w + rock.w + 40) return;
+  const margin = rock.w + 40 + rootSideReach(rock);
+  if (sy < -Math.max(175, rock.h * 1.2, rootExtent(rock)) || sy > h + 140 || sx < -margin || sx > w + margin) return;
 
   ctx.save();
   ctx.translate(sx, sy);
@@ -574,7 +598,7 @@ const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
 // the explorer, then separate to either side of his wake.
 function drawFallClouds(
   ctx:CanvasRenderingContext2D, world:WorldState, w:number, h:number,
-  camX:number, camY:number, zoom:number, foreground:boolean, scene?:ThreeLandscape
+  camX:number, camY:number, zoom:number, foreground:boolean, cover:number, scene?:ThreeLandscape
 ) {
   const {cloudDistance:distance,mist}=world.descent;
   if(!mist || world.dead || !clouds.naturalWidth || !clouds.complete) return;
@@ -587,22 +611,26 @@ function drawFallClouds(
   const first=Math.max(0,Math.floor((distance-170)/spacing)-1);
   const last=Math.ceil((distance+h/zoom+300)/spacing);
   ctx.save();
-  for(let i=first;i<=last;i++) {
+  // Fade new wisps into the gaps. Changing spacing would teleport every
+  // existing cloud as the depth changes, especially during a long fall.
+  for(let i=first;i<=last;i+=cover>0 ? .5 : 1) {
+    const extra = i % 1 !== 0;
+    const opacity = extra ? density * cover * (foreground ? .65 : 1) : density;
     const offset=170+i*spacing+110*Math.sin(i*4.12)-distance;
     const size=1+.15*Math.sin(i*2.65);
     const drift=55*Math.sin(i*8.3+world.elapsed*.35);
     function puff(top:boolean,x:number,y:number,width:number,height:number,alpha:number) {
       if(y-height/2>h || y+height/2<0 || x-width/2>w || x+width/2<0) return;
       const sy=top ? 0 : 495, sw=clouds.naturalWidth, sh=top ? 480 : clouds.naturalHeight-sy;
-      if(scene) scene.plane(clouds,0,sy,sw,sh,x,y,width,height,alpha*density,.94);
+      if(scene) scene.plane(clouds,0,sy,sw,sh,x,y,width,height,alpha*opacity,.94);
       else {
-        ctx.globalAlpha=alpha*density;
+        ctx.globalAlpha=alpha*opacity;
         ctx.drawImage(clouds,0,sy,sw,sh,x-width/2,y-height/2,width,height);
       }
     }
     if(!foreground) {
       const width=Math.max(w*1.55,980*zoom)*size;
-      puff(i%2===0,w/2+drift,py+(offset-48)*zoom*.87,width,310*zoom*size,.85);
+      puff(Math.floor(i)%2===0,w/2+drift,py+(offset-48)*zoom*.87,width,310*zoom*size,.85);
       continue;
     }
     const y=py+offset*zoom*1.16;
@@ -664,6 +692,7 @@ export function renderWorld(
   const camY = lerpCamera(world.camera.y + shakeY, world.player.y - 9, focus);
 
   const dusk = twilight(world);
+  const cover = cloudCover((world.player.y - world.startY) / CONFIG.pixelsPerMeter);
   const scene = sunrise.complete && sunrise.naturalWidth && landscape?.begin(world, width, height, dusk, sunrise,ctx.getTransform().a,upperSky(world))
     ? landscape : undefined;
   if (scene) ctx.clearRect(0, 0, width, height);
@@ -675,8 +704,8 @@ export function renderWorld(
     drawSky(ctx, world, width, height);
   }
   drawMountains(ctx, world, width, height, scene);
-  drawClouds(ctx, world, width, height, scene);
-  drawCloseClouds(ctx, world, width, height, false, scene);
+  drawClouds(ctx, world, width, height, cover, scene);
+  drawCloseClouds(ctx, world, width, height, false, cover, scene);
 
   // Zoom the playable world independently of the sky, cloud layers and HUD.
   // Leave room for adjacent ledges on laptops and ease off on narrow screens.
@@ -684,7 +713,7 @@ export function renderWorld(
   const zoom = lerpCamera(baseZoom, Math.min(4.5, height / 132), focus);
   const viewWidth = width / zoom;
   const viewHeight = height / zoom;
-  drawFallClouds(ctx,world,width,height,camX,camY,zoom,false,scene);
+  drawFallClouds(ctx,world,width,height,camX,camY,zoom,false,cover,scene);
   const terrain = rockArt.every(({atlas}) => atlas.complete && atlas.naturalWidth) ? scene?.terrain : undefined;
   let order = 50;
   function platform(rock: Rock) {
@@ -695,7 +724,8 @@ export function renderWorld(
     const x = viewWidth/2 + rock.x-camX;
     const y = viewHeight/2 + rock.y+rock.dipOffset-camY;
     const extent = rock.appearance===5 ? Math.max(190,rock.h*1.45,rootExtent(rock)) : rootExtent(rock);
-    if (x < -rock.w*.6-15 || x > viewWidth+rock.w*.6+15 || y < -extent-16 || y > viewHeight+40) return;
+    const margin = rock.w*.6 + 15 + rootSideReach(rock);
+    if (x < -margin || x > viewWidth+margin || y < -extent-16 || y > viewHeight+40) return;
     const {atlas,crop}=rockArt[rock.appearance];
     const light=terrain.place(rock,atlas,crop,x*zoom,y*zoom,zoom,1,order,1200+order*5,rock.appearance===5,rock,ledges);
     order++;
@@ -731,7 +761,7 @@ export function renderWorld(
     if (y >= -8 && y <= viewHeight + 8) drawNestLip(ctx, rock, x, y);
   }
   ctx.restore();
-  drawCloseClouds(ctx, world, width, height, true);
+  drawCloseClouds(ctx, world, width, height, true, cover);
   ctx.save();
   ctx.scale(zoom, zoom);
   if (world.dead) {
@@ -745,6 +775,6 @@ export function renderWorld(
   ctx.restore();
   if (!world.dead) {
     drawFallSpeedLines(ctx, world, width, height);
-    drawFallClouds(ctx,world,width,height,camX,camY,zoom,true);
+    drawFallClouds(ctx,world,width,height,camX,camY,zoom,true,cover);
   }
 }

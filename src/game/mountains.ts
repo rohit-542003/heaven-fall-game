@@ -1,4 +1,12 @@
 import { nestWidth } from './dragons';
+import { CONFIG } from './config';
+
+// Keep the first milestone's layout. Later bands open a gradually larger
+// fraction of the remaining safe gaps, with diminishing changes at altitude.
+export function extraGapChance(band: number) {
+  const additional = Math.max(0, band - 1);
+  return additional / (additional + CONFIG.extraGapHalfBands);
+}
 
 // Odd multipliers and reversible XOR shifts permute all 2^32 seeds.
 // Adjacent columns also traverse the full code space for any fixed row.
@@ -10,8 +18,8 @@ export function mountainCode(seed: number, col: number, row: number) {
 }
 
 // 8 width bits, 6 depth bits and 3 bits for each of six outcrops.
-// Reserve the widest rolls for occasional large islands. Keep every
-// terrain cell occupied so reducing their frequency never opens a gap.
+// Reserve the widest rolls for occasional large islands. Terrain streaming
+// decides which cells contain a platform before choosing its shape.
 export function mountainShape(code: number, nest: boolean, below: boolean) {
   const span = code & 255;
   const depth = (code >>> 8) & 63;

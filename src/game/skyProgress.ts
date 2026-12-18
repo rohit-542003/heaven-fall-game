@@ -1,3 +1,5 @@
+import { CONFIG } from './config';
+
 // Finish the fade when the rounded HUD height triggers the milestone banner.
 export function skyStage(meters:number) {
   const height=Math.max(0,meters+.5);
@@ -8,6 +10,13 @@ export function skyStage(meters:number) {
 
 export function spaceDepth(stage:number) {
   return 1-Math.exp(-.48*Math.max(0,stage-1));
+}
+
+// Mirror the climb milestones below spawn. Approach full cover gradually
+// so even very long descents can use a fixed set of cloud layers.
+export function cloudCover(depthMeters: number) {
+  const stage = skyStage(depthMeters);
+  return stage / (stage + CONFIG.cloudHalfCoverStage);
 }
 
 // Reserve space for the outer rings even at the extremes of horizontal drift.

@@ -4,6 +4,8 @@ import { Scene } from 'three';
 import { cliffMesh, cliffProfile } from './cliffMesh';
 import { cascadeMesh, sprayMesh } from './cascade';
 import { createInitialWorld } from './engine';
+import { CONFIG } from './config';
+import { streamRocks } from './terrainStream';
 import { createTerrain } from './threeTerrain';
 import { island, mountain } from './waterfall';
 import { growRoots, rootExtent } from './roots';
@@ -75,6 +77,30 @@ test('the water surface follows both painted channels and extends below the fina
     mesh.dispose();
     spray.dispose();
   }
+});
+
+test('rare long roots extend only one trunk and regenerate on the same ledges', () => {
+  const world = createInitialWorld(24000, 1600, 0, () => .5);
+  const long = world.rocks.filter(r => r.longRootLength !== undefined);
+  const eligible = world.rocks.filter(r => !r.isStarter && !r.dragon);
+  assert.ok(long.length > eligible.length * .04 && long.length < eligible.length * .12);
+  assert.ok(long.every(r => !r.dragon && !r.isStarter));
+  const original = world.cells.get('-1,-1')!;
+  const trunks = growRoots(original).filter(s => s.main);
+  assert.equal(trunks[0].length, original.longRootLength);
+  assert.ok(trunks[0].length >= CONFIG.longRootMinMeters * CONFIG.pixelsPerMeter);
+  assert.ok(trunks[0].length <= CONFIG.longRootMaxMeters * CONFIG.pixelsPerMeter);
+  assert.deepEqual(trunks.slice(1), growRoots({ ...original, longRootLength: undefined }).filter(s => s.main).slice(1));
+  const mesh = rootMesh(original);
+  mesh.computeBoundingBox();
+  const depth = -mesh.boundingBox!.min.y;
+  assert.ok(depth >= trunks[0].length && depth <= rootExtent(original));
+  mesh.dispose();
+  world.player.x = 50000;
+  streamRocks(world);
+  world.player.x = 0;
+  streamRocks(world);
+  assert.equal(world.cells.get('-1,-1')!.longRootLength, original.longRootLength);
 });
 
 test('root forks stay attached, below the ledge and inside the visible extent', () => {

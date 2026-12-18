@@ -1,4 +1,4 @@
-import { rootsFor, rootExtent, type Strand } from './roots';
+import { rootsFor, rootExtent, rootSideReach, type Strand } from './roots';
 import { surfaceY } from './surface';
 import type { InputSnapshot, Rock, WorldState } from './types';
 
@@ -23,14 +23,24 @@ function catchStem(world:WorldState,dt:number) {
   // Sweep both through the frame so a brief fingertip catch counts in freefall.
   const reach=17, tolerance=21;
   const steps=Math.max(1,Math.ceil(Math.hypot(p.vx,p.vy)*dt/9));
+  const handTop = p.y + Math.min(0,p.vy*dt) - 32 - tolerance;
+  const handBottom = p.y + Math.max(0,p.vy*dt) - 14 + tolerance;
   for(const rock of world.rocks) {
-    if(Math.abs(p.x-rock.x)>rock.w*.6+155 || p.y<rock.y-85 || p.y>rock.y+rootExtent(rock)+65) continue;
+    if(Math.abs(p.x-rock.x)>rock.w*.6+155+rootSideReach(rock) || p.y<rock.y-85 || p.y>rock.y+rootExtent(rock)+65) continue;
     for(const [index,root] of rootsFor(rock).entries()) {
       if(!root.main) continue;
-      // Sample the curved stem, including its tip. A swinging root can
-      // cross a hand several times at the same height.
+      // Wind only moves knots sideways. On an unswung stem, visit just the
+      // original samples in the hands' swept height range. A rotating stem
+      // can cross that range more than once, so keep its full sweep.
       const samples=Math.ceil((root.length-20)/4);
-      for(let k=0;k<=samples;k++) {
+      let first = 0, last = samples;
+      if (rock.rootSwing?.phase !== root.phase) {
+        const startY = rock.y + rock.dipOffset + root.offset + 4 + 18;
+        const stride = (root.length - 20) / samples;
+        first = Math.max(0, Math.floor((handTop - startY) / stride));
+        last = Math.min(samples, Math.ceil((handBottom - startY) / stride));
+      }
+      for(let k=first;k<=last;k++) {
         const d=18+(root.length-20)*k/samples;
         const h=handhold(rock,root,d,world.elapsed);
         for(let j=0;j<=steps;j++) {
