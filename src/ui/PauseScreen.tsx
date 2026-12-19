@@ -8,7 +8,7 @@ import {
   RestartIcon,
   SpeakerIcon,
 } from './icons';
-import { KeyCap } from './KeyCap';
+import { ActionButton } from './ActionButton';
 
 type PauseScreenProps = {
   dead: boolean;
@@ -83,41 +83,40 @@ export function PauseScreen({
 
             <div className="mt-8 flex flex-col gap-3">
               <div className="flex">
-                <button
-                  type="button"
+                <ActionButton
+                  wide
+                  icon={
+                    dead ? (
+                      <RestartIcon className="h-4 w-4" />
+                    ) : (
+                      <PlayIcon className="h-4 w-4" />
+                    )
+                  }
+                  keyHint={dead ? 'R' : 'P'}
                   onClick={dead ? onRestart : onResumeToggle}
-                  className="game-action-primary w-full sm:w-auto"
                 >
-                  {dead ? (
-                    <RestartIcon className="h-4 w-4" />
-                  ) : (
-                    <PlayIcon className="h-4 w-4" />
-                  )}
-                  <span>{dead ? 'Try Again' : 'Resume Climb'}</span>
-                  <KeyCap>{dead ? 'R' : 'P'}</KeyCap>
-                </button>
+                  {dead ? 'Try Again' : 'Resume Climb'}
+                </ActionButton>
               </div>
 
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                 {!dead && (
-                  <button
-                    type="button"
+                  <ActionButton
+                    variant="ghost"
+                    icon={<RestartIcon className="h-3.5 w-3.5" />}
+                    keyHint="R"
                     onClick={onRestart}
-                    className="game-action-ghost"
                   >
-                    <RestartIcon className="h-3.5 w-3.5" />
-                    <span>Restart Run</span>
-                    <KeyCap light>R</KeyCap>
-                  </button>
+                    Restart Run
+                  </ActionButton>
                 )}
-                <button
-                  type="button"
+                <ActionButton
+                  variant="ghost"
+                  icon={<HomeIcon className="h-3.5 w-3.5" />}
                   onClick={onTitle}
-                  className="game-action-ghost"
                 >
-                  <HomeIcon className="h-3.5 w-3.5" />
-                  <span>Title Screen</span>
-                </button>
+                  Title Screen
+                </ActionButton>
               </div>
             </div>
           </section>
