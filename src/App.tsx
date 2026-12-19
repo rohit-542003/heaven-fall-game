@@ -449,9 +449,9 @@ export default function App() {
           <div className="flex items-start justify-between gap-2 sm:gap-4">
             {/* Top-left telemetry */}
             <div className="hud-panel flex min-w-0 items-stretch">
-              <span className="w-1 shrink-0 bg-amber-400" />
+              <span className="w-1 shrink-0 bg-teal-400" />
               <div className="flex items-center gap-2 px-2.5 py-2 min-[380px]:gap-2.5 min-[380px]:px-3 sm:gap-3 sm:px-4 sm:py-2.5">
-                <span className="hidden h-7 w-7 shrink-0 items-center justify-center bg-amber-400 text-[#081120] [clip-path:polygon(0_0,100%_0,100%_72%,72%_100%,0_100%)] min-[380px]:flex">
+                <span className="hidden h-7 w-7 shrink-0 items-center justify-center bg-teal-400 text-[#081120] [clip-path:polygon(0_0,100%_0,100%_72%,72%_100%,0_100%)] min-[380px]:flex">
                   <PeakIcon className="h-4 w-4" />
                 </span>
                 <div>
@@ -468,14 +468,14 @@ export default function App() {
               <div className="my-2 w-px bg-white/10" />
 
               <div className="flex items-center gap-2 px-2.5 py-2 min-[380px]:gap-2.5 min-[380px]:px-3 sm:gap-3 sm:px-4 sm:py-2.5">
-                <span className="hidden h-7 w-7 shrink-0 items-center justify-center border border-amber-300/35 text-amber-300 [clip-path:polygon(0_0,100%_0,100%_72%,72%_100%,0_100%)] min-[380px]:flex">
+                <span className="hidden h-7 w-7 shrink-0 items-center justify-center border border-teal-300/35 text-teal-300 [clip-path:polygon(0_0,100%_0,100%_72%,72%_100%,0_100%)] min-[380px]:flex">
                   <CrownIcon className="h-4 w-4" />
                 </span>
                 <div>
-                  <div className="hud-label text-amber-200/65">Best</div>
+                  <div className="hud-label text-teal-200/65">Best</div>
                   <div
                     data-testid="best-height"
-                    className="font-mono-num whitespace-nowrap text-sm font-bold leading-none text-amber-300 min-[380px]:text-lg sm:text-2xl"
+                    className="font-mono-num whitespace-nowrap text-sm font-bold leading-none text-teal-300 min-[380px]:text-lg sm:text-2xl"
                   >
                     {hud.bestMeters} m
                   </div>
@@ -490,12 +490,12 @@ export default function App() {
                   <div
                     data-testid="explorer-status"
                     className={`flex items-center gap-1.5 font-display text-lg font-bold uppercase leading-none tracking-[0.04em] ${
-                      hud.status === 'Freefall' ? 'text-amber-300' : 'text-sky-50'
+                      hud.status === 'Freefall' ? 'text-teal-300' : 'text-sky-50'
                     }`}
                   >
                     <span
                       className={`h-1.5 w-1.5 rounded-full ${
-                        hud.status === 'Freefall' ? 'bg-amber-300' : 'bg-sky-300'
+                        hud.status === 'Freefall' ? 'bg-teal-300' : 'bg-sky-300'
                       }`}
                     />
                     {hud.status}
@@ -561,12 +561,12 @@ export default function App() {
           {milestoneBanner !== null && phase === 'playing' && (
             <div className="pointer-events-none absolute left-1/2 top-[20%] -translate-x-1/2 text-center">
               <div className="hud-toast min-w-[15rem] px-5 py-3 sm:min-w-[19rem] sm:px-7 sm:py-3.5">
-                <div className="hud-label text-amber-300">Milestone Reached</div>
+                <div className="hud-label text-teal-300">Milestone Reached</div>
                 <div className="mt-1 flex items-baseline justify-center gap-1.5">
                   <span className="font-mono-num text-2xl font-bold leading-none text-white sm:text-4xl">
                     {milestoneBanner}
                   </span>
-                  <span className="font-display text-lg font-bold uppercase tracking-[0.04em] text-amber-200 sm:text-2xl">
+                  <span className="font-display text-lg font-bold uppercase tracking-[0.04em] text-teal-200 sm:text-2xl">
                     m Altitude
                   </span>
                 </div>

@@ -43,9 +43,9 @@ export function TitleScreen({ bestMeters, onStart }: TitleScreenProps) {
 
         {bestMeters > 0 && (
           <div className="mt-4 flex items-center gap-2 [text-shadow:0_1px_4px_rgba(7,16,31,0.7)]">
-            <CrownIcon className="h-3.5 w-3.5 text-amber-300/80" />
+            <CrownIcon className="h-3.5 w-3.5 text-teal-300/80" />
             <span className="game-label text-white/55">Personal Best</span>
-            <span className="font-mono-num text-xs font-bold text-amber-300">
+            <span className="font-mono-num text-xs font-bold text-teal-300">
               {bestMeters} M
             </span>
           </div>
