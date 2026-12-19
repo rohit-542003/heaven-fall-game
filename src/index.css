@@ -52,13 +52,13 @@
   animation: screen-rise-in 460ms cubic-bezier(0.16, 0.84, 0.24, 1) both;
 }
 
-/* ── Palette: game sky navy, explorer amber, dragon-fire ember ───── */
+/* ── Palette: game sky navy, sky teal, dragon-fire ember ───── */
 
 .title-screen,
 .pause-screen {
-  --accent: #fbbf24;
-  --accent-hover: #fcd34d;
-  --accent-rgb: 251, 191, 36;
+  --accent: #2dd4bf;
+  --accent-hover: #5eead4;
+  --accent-rgb: 45, 212, 191;
 }
 
 .pause-screen--dead {
@@ -367,7 +367,7 @@
 
 .hud-toast {
   background-color: rgba(7, 16, 31, 0.88);
-  border: 1px solid rgba(251, 191, 36, 0.38);
+  border: 1px solid rgba(45, 212, 191, 0.38);
   clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
 }
 
@@ -385,14 +385,14 @@
 }
 
 .hud-action:hover {
-  border-color: rgba(251, 191, 36, 0.6);
-  background-color: rgba(251, 191, 36, 0.14);
-  color: #fde68a;
+  border-color: rgba(45, 212, 191, 0.6);
+  background-color: rgba(45, 212, 191, 0.14);
+  color: #99f6e4;
 }
 
 .hud-action:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 2px rgba(251, 191, 36, 0.85);
+  box-shadow: inset 0 0 0 2px rgba(45, 212, 191, 0.85);
 }
 
 .hud-key {
@@ -420,18 +420,18 @@
 }
 
 .hud-touch:active {
-  background-color: rgba(251, 191, 36, 0.2);
-  color: #fde68a;
+  background-color: rgba(45, 212, 191, 0.2);
+  color: #99f6e4;
 }
 
 .hud-touch--jump {
-  border-color: #fbbf24;
-  background-color: #fbbf24;
+  border-color: #2dd4bf;
+  background-color: #2dd4bf;
   color: #081120;
 }
 
 .hud-touch--jump:active {
-  background-color: #fcd34d;
+  background-color: #5eead4;
   color: #081120;
 }
 
