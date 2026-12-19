@@ -53,6 +53,9 @@ const layers = [
 
 const maxArea = 2.5;
 const drops = new Float32Array(Math.ceil(layers[0].density*maxArea)*5);
+// Larger drops have a second, shorter stroke. Save only visible heads for
+// that pass, preserving stroke order and double precision at high zoom.
+const heads = new Float64Array(Math.ceil(layers[1].density*maxArea)*4);
 let seed = 81529;
 for (let i=0; i<drops.length; i++) {
   seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
@@ -77,23 +80,41 @@ export function drawRain(ctx: CanvasRenderingContext2D, world: WorldState,
     const count = Math.ceil(area*density);
     const motion = reduced ? .55 : 1;
     const shine = world.weather.intensity * alpha * (1 + .78*flash);
+    let used = 0;
+    const shiftX=camera.x*depth, shiftY=camera.y*depth;
+    const cameraVX=camera.vx*depth, cameraVY=camera.vy*depth;
     // One path for fine rain, two for larger droplets with a bright head.
     for (let pass = 0; pass <= (layer ? 1 : 0); pass++) {
       ctx.globalAlpha = shine*(pass ? .93 : 1);
       ctx.lineWidth = width*(pass ? 1.35 : .78);
       ctx.beginPath();
-      for (let i=0; i<count; i++) {
+      if (pass) {
+        for (let j=0; j<used; j+=4) {
+          ctx.moveTo(heads[j],heads[j+1]);
+          ctx.lineTo(heads[j+2],heads[j+3]);
+        }
+      } else for (let i=0; i<count; i++) {
         const j = i*5;
         const speedY = speed*(.72+.55*drops[j+2]);
         const side = (drops[j+3]-.5)*.16;
-        const x = wrap((drops[j]+.37*layer)*(w+96) + speedY*(side*t+windTravel)*motion - camera.x*depth,w+96)-48;
-        const y = wrap((drops[j+1]+.23*layer)*(h+160) + speedY*t*motion - camera.y*depth,h+160)-80;
+        const x = wrap((drops[j]+.37*layer)*(w+96) + speedY*(side*t+windTravel)*motion - shiftX,w+96)-48;
+        const y = wrap((drops[j+1]+.23*layer)*(h+160) + speedY*t*motion - shiftY,h+160)-80;
         // The trail follows motion relative to the camera. During freefall
         // the climber can overtake slower drops and see them travel upward.
-        const exposure = (.011+.014*drops[j+4])*(pass ? .23 : 1);
-        const vx = speedY*(side+wind)*motion - camera.vx*depth;
-        const vy = speedY*motion - camera.vy*depth;
-        ctx.moveTo(x-vx*exposure,y-vy*exposure);
+        const exposure = .011+.014*drops[j+4];
+        const vx = speedY*(side+wind)*motion - cameraVX;
+        const vy = speedY*motion - cameraVY;
+        const tx=x-vx*exposure, ty=y-vy*exposure;
+        // Allow for the widest halo and antialiasing, even in freefall.
+        if (Math.max(x,tx)<-6 || Math.min(x,tx)>w+6 ||
+            Math.max(y,ty)<-6 || Math.min(y,ty)>h+6) continue;
+        if (layer) {
+          heads[used++]=x-vx*(exposure*.23);
+          heads[used++]=y-vy*(exposure*.23);
+          heads[used++]=x;
+          heads[used++]=y;
+        }
+        ctx.moveTo(tx,ty);
         ctx.lineTo(x,y);
       }
       ctx.stroke();

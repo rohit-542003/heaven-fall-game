@@ -15,6 +15,29 @@ import { surfaceProfile, surfaceOffset } from './surface';
 const crop = { x: 774, y: 76, width: 762, height: 420, surface: 108 };
 const peak = { x: 0, y: 0, width: 600, height: 1024, surface: 0 };
 
+test('packed terrain buffers cover every vertex without unused or truncated triangles',()=>{
+  const world=createInitialWorld(1280,800,0,()=>.5);
+  const meshes=[cliffMesh(peak)];
+  for(const original of world.rocks.slice(0,12)){
+    const rock={...original,longRootLength:740};
+    meshes.push(cliffMesh(crop,rock),rootMesh(rock));
+  }
+  for(const mesh of meshes){
+    const count=mesh.attributes.position.count;
+    for(const attribute of Object.values(mesh.attributes)) assert.equal(attribute.count,count);
+    const indices=mesh.index!.array;
+    assert.equal(indices.length%3,0);
+    const used=new Uint8Array(count);
+    for(let i=0;i<indices.length;i+=3){
+      const a=indices[i], b=indices[i+1], c=indices[i+2];
+      assert.ok(a<count && b<count && c<count && a!==b && b!==c && c!==a);
+      used[a]=used[b]=used[c]=1;
+    }
+    assert.ok(used.every(Boolean));
+    mesh.dispose();
+  }
+});
+
 test('narrow and broad meshes preserve the landing height and full spur depth', () => {
   const original = createInitialWorld().cells.get('0,-1')!;
   for (const w of [48, 180, 438]) for (const h of [24, 142, 340]) {

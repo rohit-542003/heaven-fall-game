@@ -120,6 +120,31 @@ test('rain trails follow camera-relative motion, including being overtaken in fr
   assert.ok(trails.length<count);
 });
 
+test('rain keeps bright heads aligned with visible trails at maximum density',()=>{
+  const world=createInitialWorld(2400,1400,0,()=>.5);
+  stepWeather(world.weather,5-world.weather.age);
+  world.camera.vy=CONFIG.maxFallSpeed;
+  const paths:number[][]=[];
+  let path:number[]=[];
+  const ctx={
+    save(){},restore(){},stroke(){},
+    beginPath(){path=[];paths.push(path);},
+    moveTo(x:number,y:number){path.push(x,y);},
+    lineTo(x:number,y:number){path.push(x,y);},
+  } as unknown as CanvasRenderingContext2D;
+  drawRain(ctx,world,2400,1400,false,0);
+  for(const i of [1,3]){
+    const trail=paths[i],head=paths[i+1];
+    assert.ok(head.length>0);
+    assert.equal(head.length,trail.length);
+    for(let j=0;j<head.length;j+=4) for(const axis of [j,j+1]){
+      assert.equal(head[axis+2],trail[axis+2]);
+      const end=trail[axis+2];
+      assert.ok(Math.abs(head[axis]-end-.23*(trail[axis]-end))<1e-9);
+    }
+  }
+});
+
 test('runoff is anchored to the uneven ledge, accelerates and respects reduced motion', () => {
   const world = createInitialWorld(800,460,0,()=>.5);
   const rock = world.rocks[0];

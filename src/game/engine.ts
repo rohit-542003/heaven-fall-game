@@ -104,8 +104,8 @@ export function spawnFallTrail(
   rng: () => number = Math.random
 ): void {
   const intensity = Math.min(1, Math.max(0, (fallSpeed - 420) / 920));
-  if (rng() > 0.38 + intensity * 0.58) return;
-  const isFast = intensity > 0.52;
+  // At high speed the streaks and passing clouds take over from the pale trail.
+  if (intensity > 0.52 || rng() > 0.38 + intensity * 0.58) return;
   spawnParticle(
     world,
     x + (rng() - 0.5) * 22,
@@ -114,9 +114,9 @@ export function spawnFallTrail(
     -130 - rng() * 170,
     0.24 + rng() * 0.2,
     1.6 + rng() * 2.5,
-    isFast ? 253 : 230,
-    isFast ? 224 : 238,
-    isFast ? 71 : 248,
+    230,
+    238,
+    248,
     -40
   );
 }

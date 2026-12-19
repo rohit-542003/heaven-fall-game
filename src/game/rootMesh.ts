@@ -1,15 +1,55 @@
-import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
-import { rootsFor } from './roots';
+import { BufferGeometry, BufferAttribute, Vector3 } from 'three';
+import { rootsFor, type Strand } from './roots';
 import { CONFIG } from './config';
 import type { Rock } from './types';
 
+function ring(sides:number) {
+  return Array.from({length:sides+1},(_,s)=>{
+    const angle=s/sides*Math.PI*2;
+    return {angle,u:Math.cos(angle),v:Math.sin(angle)};
+  });
+}
+const trunk=ring(12), branch=ring(5), twig=ring(3);
+const ringFor=({main,knots}:Strand)=>main ? trunk : knots[0].radius<.7 ? twig : branch;
+const patchCount=(phase:number)=>2+Math.floor((1+Math.sin(phase*7))*1.45);
+const leafCount=(seed:number)=>4+Math.floor(1.45*(1+Math.cos(seed*3)));
+
 // Batch the trunks, finer rootlets and folded leaves into one draw per island.
 export function rootMesh(rock:Rock) {
-  const xyz:number[]=[], normal:number[]=[], detail:number[]=[], indices:number[]=[], widths:number[]=[];
+  const roots=rootsFor(rock);
+  let vertices=0, triangles=0;
+  for(const root of roots) {
+    const {knots,main,phase}=root;
+    const sides=ringFor(root).length-1;
+    vertices+=knots.length*(sides+1);
+    triangles+=2*sides*(knots.length-1);
+    if(main) for(let k=0,n=patchCount(phase);k<n;k++) {
+      const leaves=leafCount(phase+k*4.72);
+      vertices+=18*leaves;
+      triangles+=20*leaves;
+    }
+  }
+  const xyz=new Float32Array(vertices*3), normal=new Float32Array(vertices*3);
+  const detail=new Float32Array(vertices*4), widths=new Float32Array(vertices), offsets=new Float32Array(vertices);
+  const indices=vertices>65535 ? new Uint32Array(triangles*3) : new Uint16Array(triangles*3);
+  let pos=0, cursor=0;
+  function quad(a:number,b:number,c:number,d:number,e:number,f:number) {
+    indices[cursor++]=a; indices[cursor++]=b; indices[cursor++]=c;
+    indices[cursor++]=d; indices[cursor++]=e; indices[cursor++]=f;
+  }
+  function vertex(x:number,y:number,z:number,r:number,offset:number,nx:number,ny:number,nz:number,
+    phase:number,length:number,u:number,v:number) {
+    xyz[pos*3]=x; xyz[pos*3+1]=y; xyz[pos*3+2]=z;
+    normal[pos*3]=nx; normal[pos*3+1]=ny; normal[pos*3+2]=nz;
+    widths[pos]=r; offsets[pos]=offset;
+    detail[pos*4]=phase; detail[pos*4+1]=length; detail[pos*4+2]=u; detail[pos*4+3]=v;
+    pos++;
+  }
   const tangent=new Vector3(), across=new Vector3(), front=new Vector3();
-  const offsets:number[]=[];
-  for(const {knots,phase,length,main,offset} of rootsFor(rock)) {
-    const sides=main ? 12 : knots[0].radius<.7 ? 3 : 5;
+  for(const root of roots) {
+    const {knots,phase,length,main,offset}=root;
+    const circle=ringFor(root);
+    const sides=circle.length-1;
     for(let i=0;i<knots.length;i++) {
       const {x,y,z,radius}=knots[i];
       const a=knots[Math.max(0,i-1)], b=knots[Math.min(knots.length-1,i+1)];
@@ -19,63 +59,56 @@ export function rootMesh(rock:Rock) {
       across.set(-tangent.y,tangent.x,0).normalize();
       front.crossVectors(tangent,across);
       for(let s=0;s<=sides;s++) {
-        const angle=s/sides*Math.PI*2;
-        const u=Math.cos(angle), v=Math.sin(angle);
+        const {angle,u,v}=circle[s];
         const dx=u*across.x+v*front.x, dy=u*across.y+v*front.y, dz=v*front.z;
-        const index=xyz.length/3;
+        const index=pos;
         const flute=3*angle+2*Math.sin(y*.067+phase);
         const r=radius*(1+.12*Math.cos(flute)+.05*Math.cos(5*angle-y*.15));
-        xyz.push(x+r*dx,-y+r*dy,z+r*dz);
-        widths.push(radius);
-        offsets.push(offset);
-        normal.push(dx+tangent.x*taper,dy+tangent.y*taper,dz+tangent.z*taper);
-        detail.push(phase,length,angle,main ? 0 : -i/(knots.length-1));
-        if(i && s) indices.push(index-sides-2,index-1,index,index-sides-2,index,index-sides-1);
+        vertex(x+r*dx,-y+r*dy,z+r*dz,
+          radius,offset,dx+tangent.x*taper,dy+tangent.y*taper,dz+tangent.z*taper,phase,length,angle,main ? 0 : -i/(knots.length-1));
+        if(i && s) quad(index-sides-2,index-1,index,index-sides-2,index,index-sides-1);
       }
     }
     if(!main) continue;
     // Epiphytes grow in patches at damp forks. Each blade has a curved
     // midrib, folded edges and a drooping tip.
-    const patches=2+Math.floor((1+Math.sin(phase*7))*1.45);
+    const patches=patchCount(phase);
     for(let k=0;k<patches;k++) {
       const seed=phase+k*4.72;
       const i=Math.floor((knots.length-1)*(.13+k*.105+.035*Math.cos(seed)));
       const {x,y,z,radius}=knots[i];
       const dir=Math.sin(seed)>0 ? 1 : -1;
-      const count=4+Math.floor(1.45*(1+Math.cos(seed*3)));
+      const count=leafCount(seed);
       for(let leaf=0;leaf<count;leaf++) {
         const phi=seed+leaf*2.4;
         const side=leaf%3===0 ? -dir : dir;
         const size=Math.min(12,radius*(1.95+.8*Math.sin(phi)));
         const bend=.25+leaf/count+.24*Math.cos(phi);
-        const start=xyz.length/3;
+        const start=pos;
         for(let row=0;row<=5;row++) {
           const t=row/5, arch=Math.sin(t*Math.PI);
           for(let edge=-1;edge<=1;edge++) {
             const w=edge*arch*(.135+.035*Math.sin(phi));
-            xyz.push(x+side*size*(t*(1.12-.41*bend)+w*bend),
+            vertex(x+side*size*(t*(1.12-.41*bend)+w*bend),
               -y+size*(arch*.28-t*t*bend+w)-leaf*.53,
-              z+radius*.92+size*(t*.26+arch*.15-Math.abs(w)*.65));
-            widths.push(-1);
-            offsets.push(offset);
-            normal.push(side*(t-.3)*.6,edge*.56+.36,1);
-            detail.push(phase,length,t,1.5+edge*.45);
+              z+radius*.92+size*(t*.26+arch*.15-Math.abs(w)*.65),
+              -1,offset,side*(t-.3)*.6,edge*.56+.36,1,phase,length,t,1.5+edge*.45);
           }
           if(row) for(let j=0;j<2;j++) {
             const a=start+(row-1)*3+j;
-            indices.push(a,a+1,a+3,a+1,a+4,a+3);
+            quad(a,a+1,a+3,a+1,a+4,a+3);
           }
         }
       }
     }
   }
   const mesh=new BufferGeometry();
-  mesh.setAttribute('anchorY',new Float32BufferAttribute(offsets,1));
-  mesh.setAttribute('position',new Float32BufferAttribute(xyz,3));
-  mesh.setAttribute('normal',new Float32BufferAttribute(normal,3));
-  mesh.setAttribute('detail',new Float32BufferAttribute(detail,4));
-  mesh.setAttribute('radius',new Float32BufferAttribute(widths,1));
-  mesh.setIndex(indices);
+  mesh.setAttribute('anchorY',new BufferAttribute(offsets,1));
+  mesh.setAttribute('position',new BufferAttribute(xyz,3));
+  mesh.setAttribute('normal',new BufferAttribute(normal,3));
+  mesh.setAttribute('detail',new BufferAttribute(detail,4));
+  mesh.setAttribute('radius',new BufferAttribute(widths,1));
+  mesh.setIndex(new BufferAttribute(indices,1));
   return mesh;
 }
 

@@ -7,10 +7,20 @@ import {
   CONFIG,
   createInitialWorld,
   createRock,
+  spawnFallTrail,
   stepWorld,
 } from './engine';
 import type { InputSnapshot } from './types';
 import { createWeather, stepWeather } from './weather';
+
+test('fast falls stop emitting dots while slower falls retain their pale trail',()=>{
+  const world=createInitialWorld(800,460,0,()=>.5);
+  spawnFallTrail(world,0,0,CONFIG.maxFallSpeed,()=>0);
+  assert.ok(!world.particles.some(p=>p.active));
+  spawnFallTrail(world,0,0,700,()=>0);
+  const dot=world.particles.find(p=>p.active)!;
+  assert.deepEqual([dot.r,dot.g,dot.b],[230,238,248]);
+});
 
 const idleInput: InputSnapshot = {
   left: false,

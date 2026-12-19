@@ -123,9 +123,12 @@ export function createCinema(renderer:WebGLRenderer) {
       lastX=x;
       lastY=y;
       lastTime=time;
+      const autoClear=renderer.autoClear;
       try {
         renderer.setRenderTarget(frame);
         renderer.render(scene,view);
+        // Both blur passes and the final composite overwrite every pixel.
+        renderer.autoClear=false;
         quad.material=blur;
         const u=blur.uniforms;
         u.source.value=frame.texture;
@@ -138,11 +141,13 @@ export function createCinema(renderer:WebGLRenderer) {
         u.stepUV.value.set(0,1.6/h);
         renderer.setRenderTarget(glow);
         renderer.render(screen,camera);
-      } finally {
         renderer.setRenderTarget(null);
+        quad.material=composite;
+        renderer.render(screen,camera);
+      } finally {
+        renderer.autoClear=autoClear;
+        if(renderer.getRenderTarget()) renderer.setRenderTarget(null);
       }
-      quad.material=composite;
-      renderer.render(screen,camera);
     },
     dispose(){
       boltMap.value?.dispose();

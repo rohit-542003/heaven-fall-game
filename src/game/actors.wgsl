@@ -88,28 +88,33 @@ fn visibility(light:vec3f, cosine:f32) -> f32 {
   let sun=frame.sun.xyz;
   let dusk=frame.sun.w;
   let tex=textureSample(art,artSampler,v.atlas/vec2f(textureDimensions(art)));
-  let grain=dot(tex.rgb,vec3f(.28,.57,.15));
-  var hide=mix(v.tint.rgb,vec3f(dot(v.tint.rgb,vec3f(.3,.6,.1))),.17)*(.21+grain*1.68);
-  var rows=v.atlas*vec2f(.118,.179);
-  let detail=1.-smoothstep(.34,.83,length(fwidth(rows)));
-  rows.x+=fract(floor(rows.y)*.5);
-  let cell=fract(rows)-.5;
-  let ridge=cell.y-.67*cell.x*cell.x;
-  let edge=smoothstep(.09,.27,ridge)-smoothstep(.27,.4,ridge);
-  let scales=smoothstep(.83,.98,v.tint.a)*detail;
-  let membrane=dragon*smoothstep(.7,.81,v.tint.a)*(1.-smoothstep(.83,.98,v.tint.a));
-  let flute=v.atlas.x*.158+v.atlas.y*.083+.35*sin(v.atlas.y*.28);
-  let vein=pow(max(0.,cos(flute*3.)),14.);
-  hide*=1.+scales*(.27*edge-.32*smoothstep(.27,.45,ridge));
-  hide*=1.+membrane*(.14*sin(flute)-.24*vein);
-  let relief=scales*(.38*ridge+.24*edge)+membrane*(.62*sin(flute)+.08*vein);
-  let dx=dpdx(v.local); let dy=dpdy(v.local);
   var n=normalize(v.normal);
-  let gx=cross(dy,n); let gy=cross(n,dx);
-  let det=dot(dx,gx);
-  let gradient=(gx*dpdx(relief)+gy*dpdy(relief))*sign(det)/max(.001,abs(det));
-  n=normalize(n-dragon*clamp(gradient,vec3f(-.28),vec3f(.28)));
-
+  var hide=tex.rgb;
+  var scales=0.;
+  var membrane=0.;
+  // Scale relief and wing veins never contribute to the climber.
+  if (dragon>.5) {
+    let grain=dot(tex.rgb,vec3f(.28,.57,.15));
+    hide=mix(v.tint.rgb,vec3f(dot(v.tint.rgb,vec3f(.3,.6,.1))),.17)*(.21+grain*1.68);
+    var rows=v.atlas*vec2f(.118,.179);
+    let detail=1.-smoothstep(.34,.83,length(fwidth(rows)));
+    rows.x+=fract(floor(rows.y)*.5);
+    let cell=fract(rows)-.5;
+    let ridge=cell.y-.67*cell.x*cell.x;
+    let edge=smoothstep(.09,.27,ridge)-smoothstep(.27,.4,ridge);
+    scales=smoothstep(.83,.98,v.tint.a)*detail;
+    membrane=dragon*smoothstep(.7,.81,v.tint.a)*(1.-smoothstep(.83,.98,v.tint.a));
+    let flute=v.atlas.x*.158+v.atlas.y*.083+.35*sin(v.atlas.y*.28);
+    let vein=pow(max(0.,cos(flute*3.)),14.);
+    hide*=1.+scales*(.27*edge-.32*smoothstep(.27,.45,ridge));
+    hide*=1.+membrane*(.14*sin(flute)-.24*vein);
+    let relief=scales*(.38*ridge+.24*edge)+membrane*(.62*sin(flute)+.08*vein);
+    let dx=dpdx(v.local); let dy=dpdy(v.local);
+    let gx=cross(dy,n); let gy=cross(n,dx);
+    let det=dot(dx,gx);
+    let gradient=(gx*dpdx(relief)+gy*dpdy(relief))*sign(det)/max(.001,abs(det));
+    n=normalize(n-dragon*clamp(gradient,vec3f(-.28),vec3f(.28)));
+  }
   let base=mix(v.tint.rgb,mix(tex.rgb,hide,dragon),v.tint.a*tex.a);
   let key=mix(vec3f(1.,.85,.66),vec3f(.61,.81,1.),dusk);
   let ambient=mix(vec3f(.69,.74,.86),vec3f(.38,.51,.76),dusk);

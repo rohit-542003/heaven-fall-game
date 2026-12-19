@@ -6,8 +6,9 @@ import { ModelRig } from './modelRig';
 import type { GPUActors } from './gpuActors';
 import { buildClimber } from './climberModel';
 import { buildDragon, dragonColors } from './dragonModel';
-import { breath, fireHeight, fireRange, maxFireRange, wakeDelay } from './dragons';
+import { breath, fireHeight, fireRange, wakeDelay } from './dragons';
 import { createFlame } from './flameShader';
+import { visibleArea } from './actorBounds';
 import type { Rock, WorldState } from './types';
 
 const vertexShader = `
@@ -27,9 +28,17 @@ const vertexShader = `
   void main() {
     vec3 objectNormal = normal;
     vec3 transformed = position;
+    // The exported GLBs use one joint per ring vertex. Avoid fetching
+    // three extra bone matrices for vertices with a single influence.
+    if (skinWeight.x == 1.) {
+      mat4 bone = getBoneMatrix(skinIndex.x);
+      objectNormal = ((bindMatrixInverse * bone * bindMatrix) * vec4(objectNormal,0.)).xyz;
+      transformed = (bindMatrixInverse * (bone * (bindMatrix * vec4(transformed,1.)))).xyz;
+    } else {
     #include <skinbase_vertex>
     #include <skinnormal_vertex>
     #include <skinning_vertex>
+    }
     N = normalize(objectNormal);
     P = transformed;
     #ifdef GLB_ACTOR
@@ -59,29 +68,34 @@ const fragmentShader = `
   void main() {
     vec3 n = normalize(N);
     vec4 sampleColor = texture2D(art, atlas / vec2(textureSize(art, 0)), -.35);
-    float grain = dot(sampleColor.rgb,vec3(.28,.57,.15));
-    vec3 hide = mix(tint.rgb,vec3(dot(tint.rgb,vec3(.3,.6,.1))),.17) * (.21 + grain*1.68);
-    // Stagger rows of overlapping scales. Fade the ridges below pixel size.
-    vec2 rows = atlas * vec2(.118,.179);
-    float detail = 1.-smoothstep(.34,.83,length(fwidth(rows)));
-    rows.x += .5*mod(floor(rows.y),2.);
-    vec2 cell = fract(rows)-.5;
-    float ridge = cell.y-.67*cell.x*cell.x;
-    float edge = smoothstep(.09,.27,ridge)-smoothstep(.27,.4,ridge);
-    float scales=smoothstep(.83,.98,tint.a)*detail;
-    float membrane=dragon*smoothstep(.7,.81,tint.a)*(1.-smoothstep(.83,.98,tint.a));
-    float flute=atlas.x*.158+atlas.y*.083+.35*sin(atlas.y*.28);
-    float vein=pow(max(0.,cos(flute*3.)),14.);
-    hide*=1.+scales*(.27*edge-.32*smoothstep(.27,.45,ridge));
-    hide*=1.+membrane*(.14*sin(flute)-.24*vein);
-    // Perturb the highlight along the raised lip of each scale and the
-    // shallow folds between wing ribs. Use surface derivatives to follow turns.
-    float relief=scales*(.38*ridge+.24*edge)+membrane*(.62*sin(flute)+.08*vein);
-    vec3 dx=dFdx(P), dy=dFdy(P);
-    vec3 gx=cross(dy,n), gy=cross(n,dx);
-    float det=dot(dx,gx);
-    vec3 gradient=(gx*dFdx(relief)+gy*dFdy(relief))*sign(det)/max(.001,abs(det));
-    n=normalize(n-dragon*clamp(gradient,vec3(-.28),vec3(.28)));
+    vec3 hide=sampleColor.rgb;
+    float scales=0., membrane=0.;
+    // Scale relief and wing veins never contribute to the climber.
+    if (dragon>.5) {
+      float grain = dot(sampleColor.rgb,vec3(.28,.57,.15));
+      hide = mix(tint.rgb,vec3(dot(tint.rgb,vec3(.3,.6,.1))),.17) * (.21 + grain*1.68);
+      // Stagger rows of overlapping scales. Fade the ridges below pixel size.
+      vec2 rows = atlas * vec2(.118,.179);
+      float detail = 1.-smoothstep(.34,.83,length(fwidth(rows)));
+      rows.x += .5*mod(floor(rows.y),2.);
+      vec2 cell = fract(rows)-.5;
+      float ridge = cell.y-.67*cell.x*cell.x;
+      float edge = smoothstep(.09,.27,ridge)-smoothstep(.27,.4,ridge);
+      scales=smoothstep(.83,.98,tint.a)*detail;
+      membrane=dragon*smoothstep(.7,.81,tint.a)*(1.-smoothstep(.83,.98,tint.a));
+      float flute=atlas.x*.158+atlas.y*.083+.35*sin(atlas.y*.28);
+      float vein=pow(max(0.,cos(flute*3.)),14.);
+      hide*=1.+scales*(.27*edge-.32*smoothstep(.27,.45,ridge));
+      hide*=1.+membrane*(.14*sin(flute)-.24*vein);
+      // Perturb the highlight along the raised lip of each scale and the
+      // shallow folds between wing ribs. Use surface derivatives to follow turns.
+      float relief=scales*(.38*ridge+.24*edge)+membrane*(.62*sin(flute)+.08*vein);
+      vec3 dx=dFdx(P), dy=dFdy(P);
+      vec3 gx=cross(dy,n), gy=cross(n,dx);
+      float det=dot(dx,gx);
+      vec3 gradient=(gx*dFdx(relief)+gy*dFdy(relief))*sign(det)/max(.001,abs(det));
+      n=normalize(n-dragon*clamp(gradient,vec3(-.28),vec3(.28)));
+    }
     vec3 surface = mix(tint.rgb, mix(sampleColor.rgb, hide, dragon), tint.a*sampleColor.a);
     vec3 sun = normalize(vec3(-.56*facing,.74,.42));
     vec3 key = mix(vec3(1.,.85,.66),vec3(.61,.81,1.),dusk);
@@ -117,6 +131,8 @@ export function createActors() {
   const flame = createFlame();
   const camera = new OrthographicCamera(-32,224,144,-8,1,500);
   camera.position.z=250;
+  // Start linking the jet while models load, before the first attack.
+  void renderer.compileAsync(flame.scene,camera).catch(error=>console.warn('Fire warmup failed',error));
   const geometry = new ActorMesh();
   const textures = [new Texture(),new Texture()];
   for (const texture of textures) {
@@ -242,18 +258,23 @@ export function createActors() {
       const h = rising ? 88 : fireHeight;
       if (w <= 0 || (rising && time >= 1.32)) return true;
       const transform = ctx.getTransform();
+      const area=visibleArea(transform,ctx.canvas.width,ctx.canvas.height,rising ? -w/2 : 0,rising ? -h : -h/2,w,h);
+      if (!area) return true;
       const density = Math.min(4, Math.ceil(Math.hypot(transform.a, transform.b)));
       const width = Math.ceil(w*density), height = h*density;
       // Reserve the entire burst at ignition so extending the jet never
       // forces a drawing-buffer allocation in the middle of an attack.
-      const reservedWidth=rising ? width : Math.ceil(maxFireRange*density);
+      const reservedWidth=rising ? width : Math.ceil(range*density);
       if (canvas.width < reservedWidth || canvas.height < height) {
         renderer.setSize(Math.max(canvas.width,reservedWidth),Math.max(canvas.height,height),false);
       }
       renderer.setViewport(0,0,width,height);
       // Clear a gutter so bilinear filtering never picks up the last
       // dragon render when the jet rotates across the compositing canvas.
-      renderer.setScissor(0,0,width+2,height+2);
+      // Scissor only the shaded pixels. Keep the full viewport and jet UVs
+      // so the visible turbulence still tracks the physical damage ray.
+      const sx=Math.floor(area.x0*width/w), sy=Math.floor((h-area.y1)*density);
+      renderer.setScissor(sx,sy,Math.ceil(area.x1*width/w)+2-sx,Math.ceil((h-area.y0)*density)+2-sy);
       renderer.setScissorTest(true);
       flame.uniforms.clock.value = time;
       flame.uniforms.rising.value = rising;
@@ -297,8 +318,11 @@ export function createActors() {
       const {hide,sail}=dragonColors(rock.dragon!.variant);
       uniforms.hideTint.value.set(hide>>16,(hide>>8)&255,hide&255).divideScalar(255);
       uniforms.sailTint.value.set(sail>>16,(sail>>8)&255,sail&255).divideScalar(255);
-      animate(1,pose=>buildDragon(pose,rock,fire,time));
       const view=ctx.getTransform();
+      // A distant dragon can have a visible jet while the entire body is
+      // outside the frame. Skip its rig and shadow pass but keep the jet.
+      if (!visibleArea(view,ctx.canvas.width,ctx.canvas.height,-32-fire.jaw,fire.height-144,256,152)) return true;
+      animate(1,pose=>buildDragon(pose,rock,fire,time));
       const center=(view.e+view.a*(94-fire.jaw))/ctx.canvas.width;
       const foot=(view.f+view.d*fire.height)/ctx.canvas.height;
       uniforms.viewpoint.value.set(.14*Math.tanh((center-.5)*2)*rock.dragon!.facing,
