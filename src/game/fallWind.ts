@@ -31,8 +31,10 @@ export class FallWind {
 
   sync(ctx:AudioContext,world:WorldState) {
     const p=world.player;
-    const speed=Math.min(1,(p.vy-110)/(CONFIG.maxFallSpeed-110));
-    if(world.dead || p.grounded || p.grip || speed<=0) {
+    // A single wind voice blends the horizontal storm and the vertical rush.
+    const fall = p.grounded || p.grip ? 0 : Math.max(0,(p.vy-110)/(CONFIG.maxFallSpeed-110));
+    const speed = Math.min(1,Math.hypot(fall,world.weather.wind*.85));
+    if(world.dead || speed<=0) {
       this.stop(.035);
       return;
     }

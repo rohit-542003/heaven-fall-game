@@ -1,3 +1,5 @@
+import type { Weather } from './weather';
+
 export type GamePhase = 'title' | 'playing' | 'paused' | 'dying' | 'dead';
 
 export type ExplorerStatus = 'Climbing' | 'Ascending' | 'Falling' | 'Freefall' | 'Swinging' | 'Hanging' | 'Scaling';
@@ -85,6 +87,8 @@ export interface Player {
 export interface Camera {
   x: number;
   y: number;
+  vx: number;
+  vy: number;
   trauma: number;
 }
 
@@ -120,6 +124,8 @@ export interface WorldState {
   camera: Camera;
   rocks: Rock[];
   clouds: Cloud[];
+  cloudDrift: number;
+  weather: Weather;
   descent: { elapsed:number; distance:number; cloudDistance:number; mist:number };
   particles: Particle[];
   particleCursor: number;

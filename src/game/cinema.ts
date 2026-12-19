@@ -1,5 +1,6 @@
-import { DepthTexture, Mesh, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial,
-  Vector2, WebGLRenderer, WebGLRenderTarget } from 'three';
+import { CanvasTexture, DepthTexture, Mesh, OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial,
+  Vector2, Vector3, WebGLRenderer, WebGLRenderTarget } from 'three';
+import type { Lightning } from './lightning';
 
 const vertexShader = `
   varying vec2 vUv;
@@ -15,6 +16,9 @@ export function createCinema(renderer:WebGLRenderer) {
   const glow=new WebGLRenderTarget(1,1,{depthBuffer:false});
   const scratch=glow.clone();
   const pixel=new Vector2(), travel=new Vector2(), size=new Vector2();
+  const flash = new Vector3();
+  const boltMap = { value: null as CanvasTexture | null };
+  let lastStrike: Lightning['strike'] | undefined;
   const geometry=new PlaneGeometry(1,1);
   const screen=new Scene();
   const camera=new OrthographicCamera();
@@ -41,12 +45,14 @@ export function createCinema(renderer:WebGLRenderer) {
   });
   const composite=new ShaderMaterial({
     depthTest:false,depthWrite:false,vertexShader,
-    uniforms:{colorMap:{value:frame.texture},depthMap:{value:frame.depthTexture},
-      bloom:{value:glow.texture},pixel:{value:pixel},travel:{value:travel}},
+    uniforms:{colorMap:{value:frame.texture},depthMap:{value:frame.depthTexture},boltMap,flash:{value:flash},
+      bloom:{value:glow.texture},pixel:{value:pixel},travel:{value:travel}, rain:{value:0}},
     fragmentShader:`
       varying vec2 vUv;
-      uniform sampler2D colorMap, depthMap, bloom;
+      uniform sampler2D colorMap, depthMap, bloom, boltMap;
+      uniform vec3 flash;
       uniform vec2 pixel, travel;
+      uniform float rain;
       void main(){
         vec3 c=texture2D(colorMap,vUv).rgb;
         // Orthographic depth: playable ledges at z >= 1200, distant peaks near zero.
@@ -68,7 +74,23 @@ export function createCinema(renderer:WebGLRenderer) {
           c=sum/total;
         }
         vec3 halo=texture2D(bloom,vUv).rgb;
-        gl_FragColor=vec4(sqrt(c*c+.24*halo*(1.-c*c)),1.);
+        c=sqrt(c*c+.24*halo*(1.-c*c));
+        if(rain>0.){
+          // Blue-grey cloud ceiling and a brighter band of rain haze below.
+          // Depth keeps the nearby stone, roots and crystal edges distinct.
+          float light=dot(c,vec3(.299,.587,.114));
+          vec3 storm=mix(c,vec3(light),.58)*vec3(.62,.76,.86);
+          vec3 haze=mix(vec3(.64,.76,.81),vec3(.09,.18,.27),smoothstep(.15,1.,vUv.y));
+          c=mix(c,mix(storm,haze,.68),rain*mix(.22,1.,farField));
+          if(flash.z>0.){
+            vec2 uv=vec2(.5+(vUv.x-flash.x)*flash.y,vUv.y);
+            vec3 bolt=texture2D(boltMap,uv).rgb*(1.-smoothstep(.46,.5,abs(uv.x-.5)));
+            // Only scattered light reaches the playable cliffs.
+            vec3 spill=vec3(.07,.11,.18)*max(0.,1.-abs(uv.x-.5)*1.5)*vUv.y;
+            c+=(1.-c)*flash.z*(bolt*farField+spill);
+          }
+        }
+        gl_FragColor=vec4(c,1.);
       }`,
   });
   const quad=new Mesh(geometry,blur);
@@ -77,7 +99,17 @@ export function createCinema(renderer:WebGLRenderer) {
   let lastX=0,lastY=0,lastTime=-1;
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
   return {
-    render(scene:Scene, view:OrthographicCamera,x:number,y:number,time:number,zoom:number){
+    render(scene:Scene, view:OrthographicCamera,x:number,y:number,time:number,zoom:number,rain:number,bolt?:Lightning){
+      composite.uniforms.rain.value=rain;
+      flash.z = 0;
+      if (bolt) {
+        if (lastStrike !== bolt.strike) {
+          boltMap.value ??= new CanvasTexture(bolt.image);
+          boltMap.value.needsUpdate = true;
+          lastStrike = bolt.strike;
+        }
+        flash.set(bolt.strike.x,view.right/bolt.width,bolt.strength);
+      }
       renderer.getDrawingBufferSize(size);
       frame.setSize(size.x,size.y);
       const w=Math.max(1,Math.ceil(size.x/4)), h=Math.max(1,Math.ceil(size.y/4));
@@ -113,6 +145,7 @@ export function createCinema(renderer:WebGLRenderer) {
       renderer.render(screen,camera);
     },
     dispose(){
+      boltMap.value?.dispose();
       for(const item of [frame,glow,scratch,geometry,blur,composite]) item.dispose();
     },
   };

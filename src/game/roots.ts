@@ -1,5 +1,6 @@
 import type { Rock } from './types';
 import { surfaceOffset } from './surface';
+import { CONFIG } from './config';
 
 type Knot = { x:number; y:number; z:number; radius:number };
 export type Strand = { knots:Knot[]; phase:number; length:number; main:boolean; offset:number };
@@ -15,11 +16,21 @@ export function rootExtent(rock:Rock) {
 
 // A swinging tip may be visible or within reach long after its cliff
 // has left the viewport. Include wind as well as the pendulum arc.
-export function rootSideReach(rock: Rock) {
+export function rootSideReach(rock: Rock, wind = 0) {
   const swing = rock.rootSwing;
-  if (!swing && !rock.longRootLength) return 0;
+  if (!wind && !swing && !rock.longRootLength) return 0;
   const length = rock.longRootLength ?? rootLength(rock);
-  return length * (.04 + (swing ? Math.abs(Math.sin(swing.angle)) : 0));
+  return length * (.04 + Math.abs(rootBend(1,wind)) + (swing ? Math.abs(Math.sin(swing.angle)) : 0));
+}
+
+// Horizontal fraction of the hanging length. Bend the tip more than the
+// anchor and shorten the vertical projection as the stem blows sideways.
+export function rootBend(t: number, wind: number) {
+  return wind * CONFIG.rootWindBend * (.4 + .6*t);
+}
+
+export function rootDrift(t: number, length: number, time: number, phase: number, bend: number) {
+  return t*length*(bend + t*.04*Math.sin(time*1.3+phase-t*2));
 }
 
 // Stable per mountain, independent of load order and gameplay randomness.
@@ -145,7 +156,7 @@ export function rootsFor(rock:Rock) {
   return roots;
 }
 
-export function drawRoots(ctx:CanvasRenderingContext2D,rock:Rock,time:number) {
+export function drawRoots(ctx:CanvasRenderingContext2D,rock:Rock,time:number,wind=0) {
   ctx.save();
   ctx.lineCap='round';
   for(const {knots,phase,length,offset} of rootsFor(rock)) {
@@ -157,18 +168,23 @@ export function drawRoots(ctx:CanvasRenderingContext2D,rock:Rock,time:number) {
       ctx.rotate(-swing.angle);
       ctx.translate(-swing.pivot,-4);
     }
-    let lastX=knots[0].x;
-    for(let i=1;i<knots.length;i++) {
-      const a=knots[i-1], b=knots[i];
+    let lastX=0, lastY=0;
+    for(let i=0;i<knots.length;i++) {
+      const b=knots[i];
       const t=(b.y-4)/length;
-      const x=b.x+t*t*length*.04*Math.sin(time*1.3+phase-t*2);
-      ctx.beginPath();
-      ctx.moveTo(lastX,a.y);
-      ctx.lineTo(x,b.y);
-      ctx.strokeStyle=t<.26 ? '#52552d' : '#473427';
-      ctx.lineWidth=a.radius+b.radius;
-      ctx.stroke();
+      const bend=rootBend(t,wind);
+      const x=b.x+rootDrift(t,length,time,phase,bend);
+      const y=4+(b.y-4)*Math.sqrt(1-bend*bend);
+      if(i) {
+        ctx.beginPath();
+        ctx.moveTo(lastX,lastY);
+        ctx.lineTo(x,y);
+        ctx.strokeStyle=t<.26 ? '#52552d' : '#473427';
+        ctx.lineWidth=knots[i-1].radius+b.radius;
+        ctx.stroke();
+      }
       lastX=x;
+      lastY=y;
     }
     ctx.restore();
   }

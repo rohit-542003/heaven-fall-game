@@ -4,9 +4,10 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
 import type { Plugin } from 'vite';
+import { CONFIG } from '../src/game/config.ts';
 
 // Keep source art and retired tracks in public for development and editing.
-const unused = new Set(['dragon.png', 'elder-dragon.png', 'audio/cloudborne.mp3']);
+const unused = new Set(['dragon.png', 'elder-dragon.png', 'audio/cloudborne.mp3', 'audio/exploration-theme.mp3']);
 
 async function losslessTexture(input: Buffer, cache: string, name: string) {
   const hash = createHash('sha256').update(input).update(sharp.versions.webp ?? sharp.versions.sharp).digest('hex');
@@ -52,13 +53,13 @@ export function gameAssets():Plugin {
         if(!entry.isFile()) continue;
         const file=path.join(entry.parentPath,entry.name);
         let fileName=path.relative(root,file).replaceAll('\\','/');
-        if(unused.has(fileName)) continue;
+        if(unused.has(fileName) && fileName!==CONFIG.score.path) continue;
         this.addWatchFile(file);
         let source:Buffer=await readFile(file);
         if(fileName.endsWith('.png')) {
           source=await losslessTexture(source,cache,fileName);
           fileName=fileName.replace(/\.png$/,'.webp');
-        } else if(fileName.endsWith('.glb') || fileName==='audio/exploration-theme.mp3') {
+        } else if(fileName.endsWith('.glb') || fileName===CONFIG.score.path) {
           source=gzipSync(source,{level:9});
           fileName+='.gz';
         }

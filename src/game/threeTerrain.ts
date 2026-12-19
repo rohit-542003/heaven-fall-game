@@ -4,6 +4,7 @@ import { cascadeMesh, sprayMesh, sprayVertex, sprayFragment, waterVertex, waterF
 import type { Rock } from './types';
 import { island, mountain } from './waterfall';
 import { rootMesh, rootVertex, rootFragment } from './rootMesh';
+import { flowNoise } from './flowNoise';
 
 const vertexCommon = `
   uniform vec2 viewSlope;
@@ -31,7 +32,8 @@ const stoneVertex = `
     gl_Position=projectCliff(position);
   }
 `;
-const stoneFragment = `
+const stoneFragment = flowNoise + `
+  uniform float wetness;
   uniform sampler2D atlas;
   uniform sampler2D stone;
   uniform vec4 bounds;
@@ -78,6 +80,18 @@ const stoneFragment = `
     vec3 view=normalize(vec3(-viewSlope,1.));
     float sheen=pow(max(0.,dot(n,normalize(view+sun))),18.);
     rock+=key*sheen*.09;
+    if(wetness>0.){
+      // Rain darkens porous stone. Fine channels hold their position on
+      // the cliff while specular highlights run down them in world units.
+      vec2 p=vec2(local.x+.23*local.z,-local.y);
+      float ridges=flow(p*vec2(.25,.039));
+      float water=flow(vec2(p.x*.43+ridges*.9,(p.y-clock*42.)*.087));
+      float rivulet=smoothstep(.66,.88,ridges)*smoothstep(.48,.9,water);
+      float rim=occlusion>1.05 ? .32+.68*water : 0.;
+      float glint=pow(max(0.,dot(n,normalize(view+vec3(-.35,.86,.38)))),32.);
+      rock*=1.-wetness*vec3(.28,.20,.13);
+      rock+=wetness*vec3(.53,.78,.95)*(.31*glint+.37*rivulet+.32*rim);
+    }
     float along=clamp(dot(local.xy-fire.xy,jet)/max(1.,dot(jet,jet)),0.,1.);
     vec2 dist=(fire.xy+jet*along-local.xy)*vec2(.012,.025);
     rock+=fire.z*vec3(1.,.32,.06)*(.18+base*.68)/(1.+dot(dist,dist));
@@ -91,10 +105,10 @@ function buildItem(scene: Scene, atlas:Texture, stone:Texture, crop:Crop, wet:bo
   const uniforms={
     shelf:{value:(path[rock ? 3 : 4][1]-path[0][1])/drop},
     atlas:{value:atlas}, stone:{value:stone}, viewSlope:{value:new Vector2()}, fire:{value:new Vector3()},
-    jet:{value:new Vector2()}, rootSwing:{value:new Vector3(-1,0,0)},
+    jet:{value:new Vector2()}, rootSwing:{value:new Vector3(-1,0,0)}, stormWind:{value:0},
     bounds:{value:new Vector4(crop.x,crop.y,crop.x+crop.width,crop.y+crop.height)},
     unit:{value:rock ? rock.w/(crop.width-28) : 1}, pixels:{value:1},
-    clock:{value:0}, opacity:{value:1}, dusk:{value:0},
+    clock:{value:0}, opacity:{value:1}, dusk:{value:0}, wetness:{value:0},
   };
   function shader(vertex:string,fragment:string,solid=false) {
     const mat=new ShaderMaterial({

@@ -155,7 +155,7 @@ The Canvas renderer is always the composition target. The WebGL landscape is dra
 
 ### Audio
 
-The score streams from `public/audio/exploration-theme.mp3` and loops. Jump, landing, and milestone effects are synthesized oscillators. Dragon sleep and attack voices are synthesized per nest, spatialized by distance and direction, and aligned to the same wake/fire clock used by the animation and hit detection. Fall wind opens up as fall speed increases. Everything stops on pause, mute, hidden tab, or death.
+The game loads `public/audio/echoes-in-the-rain.mp3` once and loops it in Web Audio. The score settings in `src/game/config.ts` control the track, playback gain and loop end. Jump, landing, and milestone effects are synthesized oscillators. Dragon sleep and attack voices are synthesized per nest, spatialized by distance and direction, and aligned to the same wake/fire clock used by the animation and hit detection. Fall wind opens up as fall speed increases. Everything stops on pause, mute, hidden tab, or death.
 
 ## Testing
 
@@ -182,7 +182,7 @@ Rendering modules are browser-only at import time, so tests target the simulatio
 - GLBs and the score are gzipped at build time; `loadBinary` handles hosts that already sent `Content-Encoding: gzip`.
 - `gameBundles` imports Three's modular entry, embeds only the shader chunks the game uses, and points Rapier at a hashed WASM asset instead of its duplicated inline copy.
 - `npm run models` regenerates the two self-contained GLB skins from `climberModel.ts` and `dragonModel.ts`.
-- `scripts/score.mjs` renders the unused Cloudborne track offline with FFmpeg; the game currently uses `exploration-theme.mp3`.
+- `scripts/score.mjs` renders the unused Cloudborne track offline with FFmpeg.
 
 ## Conventions
 
@@ -197,7 +197,8 @@ See `AGENTS.md`. In short:
 
 ## Credits
 
-- "Exploration Theme" by Cleyton Kauffman — [SoundCloud](https://soundcloud.com/cleytonkauffman), [OpenGameArt](https://opengameart.org/content/exploration-theme), CC0 1.0. Converted to MP3 for browser playback. See `public/audio/credits.txt`.
+- "Echoes in the Rain" from [ElevenLabs Adventure](https://elevenlabs.io/music/adventure), track 11. The library FAQ permits commercial use of its pregenerated samples and describes them as royalty-free with no copyright claimed. See `public/audio/credits.txt` for the source and file hash.
+- Former score "Exploration Theme" by Cleyton Kauffman — [SoundCloud](https://soundcloud.com/cleytonkauffman), [OpenGameArt](https://opengameart.org/content/exploration-theme), CC0 1.0. Excluded from production.
 - Built with [React](https://react.dev), [Three.js](https://threejs.org), [Rapier](https://rapier.rs), [Vite](https://vite.dev), and [Tailwind CSS](https://tailwindcss.com).
 
 Third-party license notices are emitted to `third-party-licenses.md` in the production build. This repository does not currently include a project license file.

@@ -10,6 +10,7 @@ import {
   stepWorld,
 } from './engine';
 import type { InputSnapshot } from './types';
+import { createWeather, stepWeather } from './weather';
 
 const idleInput: InputSnapshot = {
   left: false,
@@ -301,10 +302,18 @@ test('a midair jump cancels the old fall speed for the next landing',()=>{
   assert.equal(world.player.peakFallSpeed,0);
 });
 
-test('three held jumps cover the widest horizontal and diagonal crossings from rest', () => {
+for (const mode of ['calm', 'headwind', 'Rapier headwind']) {
+test(mode + ' allows three held jumps across the widest horizontal and diagonal gaps', async t => {
+  const physics = mode==='Rapier headwind' ? await (await import('./landingPhysics')).createLandingPhysics() : undefined;
+  t.after(() => physics?.dispose());
   for (const [distance, rise] of [[770, 24], [500, 444]]) {
     const world = createInitialWorld(2400, 1800, 0, () => 0.5);
-    const target = createRock(999, distance, -rise, 48, 48);
+    if (mode !== 'calm') {
+      world.weather = createWeather(1);
+      stepWeather(world.weather, -world.weather.age / 2 - .5);
+      assert.ok(world.weather.wind < 0);
+    }
+    const target = createRock(999, distance, -rise, 48, 48, false, () => .5);
     const endpoints = [world.rocks[0], target];
     // Isolate the endpoints from terrain streamed during the jump.
     Object.defineProperty(world, 'rocks', { get: () => endpoints, set: () => {} });
@@ -314,12 +323,13 @@ test('three held jumps cover the widest horizontal and diagonal crossings from r
       stepWorld(world, {
         left: false, right: distance - p.x > p.vx ** 2 / (2 * CONFIG.airAccel),
         jumpHeld: press || p.vy < -50, jumpJustPressed: press,
-      }, 1 / 60);
+      }, 1 / 60, () => .5, physics);
       if (p.grounded) break;
     }
     assert.equal(p.landedRockId, target.id);
   }
 });
+}
 
 for (const mode of ['built-in', 'Rapier']) {
 test(mode + ' opening climb takes one, two and three jumps on consecutive ledges', async t => {

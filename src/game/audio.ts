@@ -1,7 +1,10 @@
 import { DragonMixer } from './dragonMixer';
 import { binaryUrl } from './assets';
 import { FallWind } from './fallWind';
+import { RainAudio } from './rainAudio';
+import { Thunder } from './thunder';
 import { Music } from './music';
+import { CONFIG } from './config';
 import type { WorldState } from './types';
 
 class SoundEngine {
@@ -9,6 +12,8 @@ class SoundEngine {
   private muted = false;
   private dragons = new DragonMixer();
   private wind = new FallWind();
+  private rain = new RainAudio();
+  private thunder = new Thunder();
   private music = new Music();
   private effects?: GainNode;
 
@@ -16,7 +21,7 @@ class SoundEngine {
     const ctx = this.ensureContext();
     if (ctx) {
       this.dragons.prepare(ctx);
-      void this.music.prepare(ctx,binaryUrl('audio/exploration-theme.mp3'));
+      void this.music.prepare(ctx,binaryUrl(CONFIG.score.path));
     }
   }
 
@@ -32,6 +37,9 @@ class SoundEngine {
     if (!this.muted && this.ctx?.state === 'running' && !document.hidden) {
       this.dragons.sync(this.ctx, world);
       this.wind.sync(this.ctx,world);
+      this.rain.sync(this.ctx,world.dead ? 0 : world.weather.intensity);
+      if (world.dead) this.thunder.stop();
+      else this.thunder.sync(this.ctx, world.weather);
       this.music.sync(this.ctx,world);
     } else {
       this.stop();
@@ -41,6 +49,8 @@ class SoundEngine {
   public stop() {
     this.dragons.stop();
     this.wind.stop();
+    this.rain.stop();
+    this.thunder.stop();
     this.music.stop();
     // Include short effects and any queued milestone notes in pause/mute.
     if (this.effects) {

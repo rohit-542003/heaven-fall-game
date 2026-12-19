@@ -1,5 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 import { rootsFor } from './roots';
+import { CONFIG } from './config';
 import type { Rock } from './types';
 
 // Batch the trunks, finer rootlets and folded leaves into one draw per island.
@@ -83,6 +84,7 @@ export const rootVertex=`
   attribute float radius;
   attribute float anchorY;
   uniform vec3 rootSwing;
+  uniform float stormWind;
   varying float coverage;
   varying vec3 n;
   varying vec4 bark;
@@ -99,7 +101,10 @@ export const rootVertex=`
     }
     float t=max(0.,(-p.y-4.)/detail.y);
     float wind=clock*1.3+detail.x-t*2.;
-    p.x+=t*t*detail.y*.04*sin(wind);
+    // Match rootBend and rootDrift before applying the player's swing.
+    float bend=stormWind*${CONFIG.rootWindBend}*(.4+.6*t);
+    p.x+=t*detail.y*(bend+t*.04*sin(wind));
+    p.y+=t*detail.y*(1.-sqrt(1.-bend*bend));
     p.z+=t*t*detail.y*.016*cos(wind*.81);
     // Only free ends flutter independently. The catchable stem and all
     // branch junctions stay locked to the same motion as the handhold.

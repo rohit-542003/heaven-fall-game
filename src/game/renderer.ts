@@ -4,6 +4,10 @@ import { textureUrl } from './assets';
 import { drawDragon } from './drawDragon';
 import { drawExplorer } from './drawExplorer';
 import { drawWaterfall } from './waterfall';
+import { drawStormSky, drawMist, drawRain } from './drawRain';
+import { drawRainSurface } from './rainSurface';
+import { drawWind } from './drawWind';
+import { drawLightning, lightningFrame } from './lightning';
 import { drawRoots, rootExtent, rootSideReach } from './roots';
 import { surfaceOffset, surfaceProfile } from './surface';
 import { CONFIG } from './config';
@@ -233,7 +237,7 @@ function drawClouds(
   ctx.save();
   for(const bank of lowerBanks) {
     const width=h*bank.width, height=h*bank.height, step=h*bank.spacing;
-    const shift=world.elapsed*bank.drift-world.camera.x*bank.depth;
+    const shift=world.elapsed*bank.drift-cloudCameraX(world)*bank.depth;
     const sh=bank.sourceY ? clouds.naturalHeight-bank.sourceY : 480;
     const opacity=bank.opacity*light;
     if(opacity<.005) continue;
@@ -250,7 +254,7 @@ function drawClouds(
     }
   }
   for (const c of world.clouds) {
-    const x = c.x - world.camera.x * c.parallax;
+    const x = c.x - cloudCameraX(world) * c.parallax;
     const sx = x - Math.floor(x / span + 0.5) * span + w / 2;
     const sy = h / 2 + c.y - world.camera.y * c.parallax;
     const width = Math.min(c.w * (1 + c.parallax * 1.5) * (1 + .45 * cover), w * 0.82, h * 2);
@@ -291,6 +295,11 @@ const closeBanks = [
   { x: 0.02, y: 0.20, scale: 1.04, depth: 1.09, wind: 38, opacity: 0.39, top: false },
 ];
 
+// Retain the displacement between gusts so the banks never snap back.
+function cloudCameraX(world: WorldState) {
+  return world.camera.x - (reducedMotion.matches ? 0 : world.cloudDrift);
+}
+
 function drawCloseClouds(
   ctx: CanvasRenderingContext2D, world: WorldState, w: number, h: number, foreground: boolean,
   cover: number, scene?: ThreeLandscape
@@ -303,7 +312,7 @@ function drawCloseClouds(
     const sourceY = bank.top ? 0 : 495;
     const sourceHeight = bank.top ? 480 : clouds.naturalHeight - sourceY;
     const height = width * sourceHeight / clouds.naturalWidth;
-    const x = wrapCenter(w * bank.x + world.elapsed * bank.wind - world.camera.x * bank.depth, w, width);
+    const x = wrapCenter(w * bank.x + world.elapsed * bank.wind - cloudCameraX(world) * bank.depth, w, width);
     const y = wrapCenter(h * bank.y - (world.camera.y + 110) * bank.depth, h, height);
     const edge = Math.min(1, Math.abs(x / w - 0.5) * 2);
     ctx.globalAlpha = opacity * light * (foreground ? 0.2 + 0.8 * edge * edge : 1);
@@ -398,16 +407,17 @@ function drawRock(
   camX: number,
   camY: number,
   w: number,
-  h: number
+  h: number,
+  wind: number
 ): void {
   const sx = w / 2 + (rock.x - camX);
   const sy = h / 2 + (rock.y + rock.dipOffset - camY);
-  const margin = rock.w + 40 + rootSideReach(rock);
+  const margin = rock.w + 40 + rootSideReach(rock,wind);
   if (sy < -Math.max(175, rock.h * 1.2, rootExtent(rock)) || sy > h + 140 || sx < -margin || sx > w + margin) return;
 
   ctx.save();
   ctx.translate(sx, sy);
-  drawRoots(ctx,rock,time+rock.mossHue);
+  drawRoots(ctx,rock,time+rock.mossHue,wind);
 
   const { atlas, crop } = rockArt[rock.appearance];
   if (atlas.complete && atlas.naturalWidth) {
@@ -692,6 +702,10 @@ export function renderWorld(
   const camY = lerpCamera(world.camera.y + shakeY, world.player.y - 9, focus);
 
   const dusk = twilight(world);
+  const rain = world.weather.intensity;
+  const wetness = world.weather.wetness;
+  const wind = world.weather.wind;
+  const bolt = rain && !world.dead ? lightningFrame(world.weather,reducedMotion.matches,width,height) : undefined;
   const cover = cloudCover((world.player.y - world.startY) / CONFIG.pixelsPerMeter);
   const scene = sunrise.complete && sunrise.naturalWidth && landscape?.begin(world, width, height, dusk, sunrise,ctx.getTransform().a,upperSky(world))
     ? landscape : undefined;
@@ -714,20 +728,24 @@ export function renderWorld(
   const viewWidth = width / zoom;
   const viewHeight = height / zoom;
   drawFallClouds(ctx,world,width,height,camX,camY,zoom,false,cover,scene);
+  if (rain && !scene) drawStormSky(ctx, width, height, rain);
   const terrain = rockArt.every(({atlas}) => atlas.complete && atlas.naturalWidth) ? scene?.terrain : undefined;
+  if (bolt && !scene) drawLightning(ctx,bolt,width,height);
   let order = 50;
   function platform(rock: Rock) {
     if (!terrain) {
-      drawRock(ctx, rock, world.elapsed, camX, camY, viewWidth, viewHeight);
+      drawRock(ctx, rock, world.elapsed, camX, camY, viewWidth, viewHeight, wind);
       return;
     }
     const x = viewWidth/2 + rock.x-camX;
     const y = viewHeight/2 + rock.y+rock.dipOffset-camY;
     const extent = rock.appearance===5 ? Math.max(190,rock.h*1.45,rootExtent(rock)) : rootExtent(rock);
-    const margin = rock.w*.6 + 15 + rootSideReach(rock);
+    const margin = rock.w*.6 + 15 + rootSideReach(rock,wind);
     if (x < -margin || x > viewWidth+margin || y < -extent-16 || y > viewHeight+40) return;
     const {atlas,crop}=rockArt[rock.appearance];
     const light=terrain.place(rock,atlas,crop,x*zoom,y*zoom,zoom,1,order,1200+order*5,rock.appearance===5,rock,ledges);
+    light.wetness.value = wetness;
+    light.stormWind.value = wind;
     order++;
     light.fire.value.set(0,0,0);
     if(rock.dragon && rock.dragon.age>=0) {
@@ -750,11 +768,15 @@ export function renderWorld(
   }
   const starter = world.rocks[0];
   if (starter?.isStarter) platform(starter);
-  scene?.render(world.camera.x,world.camera.y,zoom);
+  scene?.render(world.camera.x,world.camera.y,zoom,rain,bolt);
   for (const rock of world.rocks) {
-    if (!rock.dragon) continue;
+    if (!rock.dragon && !wetness) continue;
     const x = viewWidth / 2 + rock.x - camX;
     const y = viewHeight / 2 + rock.y + rock.dipOffset - camY;
+    if (wetness && y > -105 && y < viewHeight+85 && x > -rock.w/2-16 && x < viewWidth+rock.w/2) {
+      drawRainSurface(ctx,rock,x,y,world.elapsed,world.weather,reducedMotion.matches,bolt?.strength ?? 0);
+    }
+    if (!rock.dragon) continue;
     // An active dragon can fire into view from beyond the nest's bounds.
     if (rock.dragon.age<0 && (Math.abs(x - viewWidth / 2) > viewWidth / 2 + 550 || y < -440 || y > viewHeight + 540)) continue;
     drawDragon(ctx, rock, world.elapsed + world.deathTime, camX, camY, viewWidth, viewHeight, world.deathTime, dusk, scene?.actors);
@@ -762,6 +784,12 @@ export function renderWorld(
   }
   ctx.restore();
   drawCloseClouds(ctx, world, width, height, true, cover);
+  if (rain) {
+    drawMist(ctx,world,clouds,width,height,reducedMotion.matches);
+    drawRain(ctx,world,width,height,reducedMotion.matches,bolt?.strength ?? 0);
+  } else if (world.weather.dryWind && !reducedMotion.matches) {
+    drawWind(ctx,world,width,height);
+  }
   ctx.save();
   ctx.scale(zoom, zoom);
   if (world.dead) {

@@ -1,17 +1,19 @@
-import { rootsFor, rootExtent, rootSideReach, type Strand } from './roots';
+import { rootsFor, rootExtent, rootSideReach, rootBend, rootDrift, type Strand } from './roots';
 import { surfaceY } from './surface';
 import type { InputSnapshot, Rock, WorldState } from './types';
 
 // Match the wind and pivot used by both renderers. Distance is measured
 // down the unswung stem, whose knots are uniformly spaced in Y.
-function handhold(rock:Rock, root:Strand, distance:number, time:number) {
+function handhold(rock:Rock, root:Strand, distance:number, world:WorldState) {
   const t=Math.min(1,distance/root.length);
   const f=t*(root.knots.length-1), i=Math.min(root.knots.length-2,Math.floor(f));
   const a=root.knots[i], b=root.knots[i+1], pivot=root.knots[0].x;
-  const dx=a.x+(b.x-a.x)*(f-i)-pivot+t*t*root.length*.04*Math.sin((time+rock.mossHue)*1.3+root.phase-t*2);
+  const bend=rootBend(t,world.weather.wind);
+  const dx=a.x+(b.x-a.x)*(f-i)-pivot+rootDrift(t,root.length,world.elapsed+rock.mossHue,root.phase,bend);
+  const dy=distance*Math.sqrt(1-bend*bend);
   const angle=rock.rootSwing?.phase===root.phase ? rock.rootSwing.angle : 0;
   const c=Math.cos(angle), s=Math.sin(angle);
-  return {x:rock.x+pivot+dx*c+distance*s, y:rock.y+rock.dipOffset+root.offset+4+distance*c-dx*s};
+  return {x:rock.x+pivot+dx*c+dy*s, y:rock.y+rock.dipOffset+root.offset+4+dy*c-dx*s};
 }
 
 function catchStem(world:WorldState,dt:number) {
@@ -25,24 +27,25 @@ function catchStem(world:WorldState,dt:number) {
   const steps=Math.max(1,Math.ceil(Math.hypot(p.vx,p.vy)*dt/9));
   const handTop = p.y + Math.min(0,p.vy*dt) - 32 - tolerance;
   const handBottom = p.y + Math.max(0,p.vy*dt) - 14 + tolerance;
+  const tipBend = rootBend(1,world.weather.wind);
+  const minVertical = Math.sqrt(1-tipBend*tipBend);
   for(const rock of world.rocks) {
-    if(Math.abs(p.x-rock.x)>rock.w*.6+155+rootSideReach(rock) || p.y<rock.y-85 || p.y>rock.y+rootExtent(rock)+65) continue;
+    if(Math.abs(p.x-rock.x)>rock.w*.6+155+rootSideReach(rock,world.weather.wind) || p.y<rock.y-85 || p.y>rock.y+rootExtent(rock)+65) continue;
     for(const [index,root] of rootsFor(rock).entries()) {
       if(!root.main) continue;
-      // Wind only moves knots sideways. On an unswung stem, visit just the
-      // original samples in the hands' swept height range. A rotating stem
-      // can cross that range more than once, so keep its full sweep.
+      // Wind lifts the tip, so include deeper knots in the hands' swept
+      // height range. A rotating stem still needs the full sweep.
       const samples=Math.ceil((root.length-20)/4);
       let first = 0, last = samples;
       if (rock.rootSwing?.phase !== root.phase) {
-        const startY = rock.y + rock.dipOffset + root.offset + 4 + 18;
+        const anchorY = rock.y + rock.dipOffset + root.offset + 4;
         const stride = (root.length - 20) / samples;
-        first = Math.max(0, Math.floor((handTop - startY) / stride));
-        last = Math.min(samples, Math.ceil((handBottom - startY) / stride));
+        first = Math.max(0, Math.floor((handTop - anchorY - 18) / stride));
+        last = Math.min(samples, Math.ceil(((handBottom - anchorY)/minVertical - 18) / stride));
       }
       for(let k=first;k<=last;k++) {
         const d=18+(root.length-20)*k/samples;
-        const h=handhold(rock,root,d,world.elapsed);
+        const h=handhold(rock,root,d,world);
         for(let j=0;j<=steps;j++) {
           const dx=h.x-(p.x+p.vx*dt*j/steps);
           const dy=h.y-(p.y+p.vy*dt*j/steps-32);
@@ -108,15 +111,16 @@ export function stepRoots(world:WorldState,input:InputSnapshot,dt:number,dir:num
   }
   // Damped pendulum. Include the offset of a curved trunk from its pivot.
   const radius=g.distance+32;
-  const at=handhold(rock,root,g.distance,world.elapsed);
+  const at=handhold(rock,root,g.distance,world);
   const offset=at.x-rock.x-swing.pivot;
-  swing.speed+=dt*((dir*920-1050*offset/radius)/radius-1.12*swing.speed);
+  // The hanging climber also catches the gust, but can still pump against it.
+  swing.speed+=dt*((dir*920+world.weather.wind*440-1050*offset/radius)/radius-1.12*swing.speed);
   swing.angle+=dt*swing.speed;
   if(Math.abs(swing.angle)>.97) {
     swing.angle=Math.sign(swing.angle)*.97;
     swing.speed*=-.18;
   }
-  const hold=handhold(rock,root,g.distance,world.elapsed);
+  const hold=handhold(rock,root,g.distance,world);
   const pull=g.pull*g.pull*(3-2*g.pull);
   g.lean=(1-pull)*Math.atan2(hold.x-rock.x-swing.pivot,radius)*.85;
   const c=Math.cos(g.lean), s=Math.sin(g.lean);

@@ -7,6 +7,7 @@ import { createOrbit } from './orbit';
 import { createCinema } from './cinema';
 import type { Actors } from './threeActors';
 import type { WorldState } from './types';
+import type { Lightning } from './lightning';
 import { createTerrain } from './threeTerrain';
 import { createAtmosphere } from './atmosphere';
 import { flowNoise } from './flowNoise';
@@ -196,10 +197,10 @@ export function createLandscape(canvas: HTMLCanvasElement) {
       used = 0;
       return true;
     },
-    render(x:number,y:number,zoom:number) {
+    render(x:number,y:number,zoom:number,rain=0,bolt?:Lightning) {
       for (let i = used; i < planes.length; i++) planes[i].visible = false;
       try {
-        cinema.render(scene,camera,x,y,time.value,zoom);
+        cinema.render(scene,camera,x,y,time.value,zoom,rain,bolt);
       } catch (error) {
         failed = true;
         console.warn('Using Canvas scenery', error);

@@ -1,4 +1,5 @@
 import { CONFIG } from './config';
+import { createWeather, stepWeather } from './weather';
 import { createRock, makeRockPalette, streamRocks } from './terrainStream';
 import { updateDragons } from './dragons';
 import { stepRoots } from './rootPhysics';
@@ -171,10 +172,14 @@ export function createInitialWorld(
     camera: {
       x: 0,
       y: -110,
+      vx: 0,
+      vy: 0,
       trauma: 0,
     },
     rocks: [starter],
     clouds: [],
+    cloudDrift: 0,
+    weather: createWeather(terrainSeed),
     descent: { elapsed:0, distance:0, cloudDistance:0, mist:0 },
     particles: createParticlePool(),
     particleCursor: 0,
@@ -236,6 +241,8 @@ export function stepWorld(
 
   if (world.dead) return events;
   world.elapsed += dt;
+  stepWeather(world.weather, dt);
+  if (world.weather.dryWind) world.cloudDrift += world.weather.wind * CONFIG.windCloudSpeed * dt;
   const p = world.player;
 
   p.landingTime = Math.max(0, p.landingTime - dt);
@@ -263,7 +270,15 @@ function movePlayer(world:WorldState,input:InputSnapshot,dt:number,moveDir:numbe
   events:StepEvents,rng:()=>number,physics?:LandingPhysics) {
   const p=world.player;
 
-  const targetVx = moveDir * CONFIG.moveSpeed;
+  // Keep traction at rest. Bias the existing steering target so gusts never
+  // accumulate speed or change the vertical jump arc.
+  let targetVx = moveDir * CONFIG.moveSpeed;
+  if (world.weather.dryWind) {
+    const airborne = !p.grounded || input.jumpJustPressed || p.jumpBufferTimer > dt;
+    if (airborne || moveDir) {
+      targetVx += world.weather.wind * (airborne ? CONFIG.windAirSpeed : CONFIG.windRunSpeed);
+    }
+  }
   p.launchTime=Math.max(0,(p.launchTime ?? 0)-dt);
   const accel = p.grounded ? CONFIG.groundAccel : p.launchTime && !moveDir ? 280 : CONFIG.airAccel;
   if (p.vx < targetVx) {
@@ -434,8 +449,11 @@ function finishStep(world:WorldState,dt:number,events:StepEvents,support?:Rock,p
   const targetCamX = p.x;
   const targetCamY = p.y + leadY;
   const followRateY = p.vy > 600 ? 10 : 6.5;
+  const oldX = world.camera.x, oldY = world.camera.y;
   world.camera.x += (targetCamX - world.camera.x) * Math.min(1, dt * 5);
   world.camera.y += (targetCamY - world.camera.y) * Math.min(1, dt * followRateY);
+  world.camera.vx = dt ? (world.camera.x - oldX) / dt : 0;
+  world.camera.vy = dt ? (world.camera.y - oldY) / dt : 0;
   world.camera.trauma = Math.max(0, world.camera.trauma - dt * 1.9);
 
   // Clouds drift and recycle

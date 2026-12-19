@@ -1,3 +1,13 @@
+HeavenFall soundtrack
+Echoes in the Rain by ElevenLabs, Adventure music track #11
+Source https://elevenlabs.io/music/adventure
+Original MP3 https://eleven-public-cdn.elevenlabs.io/payloadcms/zxbko08vpr.mp3
+The Adventure FAQ permits commercial use of the pregenerated samples
+and describes them as royalty-free with no copyright claimed.
+Checked 2026-12-19
+Original file SHA-256 B6238026F5A718B4B6C6C4DC67F3C8E93530925A6E4C8B972C06D5C3A7F353D5
+
+Former soundtrack, excluded from the production build
 Exploration Theme
 Music by Cleyton Kauffman - https://soundcloud.com/cleytonkauffman
 Source https://opengameart.org/content/exploration-theme

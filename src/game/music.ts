@@ -1,6 +1,7 @@
 import type { WorldState } from './types';
 import { burstEnd, wakeDelay } from './dragons';
 import { loadBinary } from './assets';
+import { CONFIG } from './config';
 
 // Each fire pulse gets a heavy downbeat and three lighter subdivisions.
 const fireStep=(burstEnd-wakeDelay)/12;
@@ -53,6 +54,8 @@ export class Music {
       const source=ctx.createBufferSource(), bed=ctx.createGain(), mix=ctx.createGain();
       source.buffer=this.track;
       source.loop=true;
+      source.loopEnd=Math.min(CONFIG.score.loopEnd,this.track.duration);
+      bed.gain.value=CONFIG.score.gain;
       source.connect(bed).connect(mix).connect(ctx.destination);
       mix.gain.value=0;
       mix.gain.setTargetAtTime(.48*this.volume,now,.12);
@@ -73,7 +76,7 @@ export class Music {
     if(phase!==this.phase) {
       this.phase=phase;
       this.nextBeat=0;
-      bed.gain.setTargetAtTime([1,.65,.83][phase],now,phase ? .09 : .55);
+      bed.gain.setTargetAtTime(CONFIG.score.gain*[1,.65,.83][phase],now,phase ? .09 : .55);
     }
     if(!phase) return;
     // Schedule just ahead on the audio clock. Skip missed beats after pause.
@@ -110,7 +113,7 @@ export class Music {
     if(!this.playing || !this.track) return;
     const {source,mix,start}=this.playing;
     const now=source.context.currentTime;
-    this.offset=(now-start)%this.track.duration;
+    this.offset=(now-start)%source.loopEnd;
     mix.gain.setTargetAtTime(0,now,.008);
     source.onended=()=>mix.disconnect();
     source.stop(now+.05);

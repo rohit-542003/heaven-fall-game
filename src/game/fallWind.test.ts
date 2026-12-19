@@ -51,4 +51,14 @@ test('wind builds during descent, holds at terminal speed and releases on interr
   world.dead=true;
   sync();
   assert.deepEqual({buffers,starts,stops},{buffers:1,starts:4,stops:4});
+  world.dead=false;
+  p.vy=0;
+  p.grounded=true;
+  world.weather.wind=-.8;
+  sync();
+  assert.ok(levels.at(-1)!>0);
+  world.weather.wind=0;
+  sync();
+  assert.equal(levels.at(-1),0);
+  assert.deepEqual({buffers,starts,stops},{buffers:1,starts:5,stops:5});
 });

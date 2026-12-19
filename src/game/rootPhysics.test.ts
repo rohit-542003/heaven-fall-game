@@ -2,12 +2,47 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInitialWorld, stepWorld, CONFIG } from './engine';
 import { createLandingPhysics } from './landingPhysics';
-import { rootsFor, rootSideReach } from './roots';
+import { drawRoots, rootsFor, rootSideReach } from './roots';
+import { stepWeather } from './weather';
 import { surfaceY } from './surface';
 import { stepRoots } from './rootPhysics';
 
 const fixed=()=>.5;
 const idle={left:false,right:false,jumpHeld:false,jumpJustPressed:false};
+
+test('the long root stays grabbable at its drawn tip and climbable in either wind direction',async t=>{
+  const rapier=await createLandingPhysics();
+  t.after(()=>rapier.dispose());
+  for(const physics of [undefined,rapier]) for(const secondShower of [false,true]) {
+    const world=createInitialWorld(360,640,0,fixed);
+    const {weather,player}=world;
+    if(secondShower) stepWeather(weather,CONFIG.rainSeconds-weather.age);
+    stepWeather(weather,4.5-weather.age);
+    const rock=world.cells.get('-1,-1')!;
+    const root=rootsFor(rock)[0];
+    const points: number[][]=[];
+    const ctx={
+      save(){},restore(){},translate(){},beginPath(){},stroke(){},moveTo(){},
+      lineTo(x:number,y:number){points.push([x,y]);},
+    } as unknown as CanvasRenderingContext2D;
+    drawRoots(ctx,rock,rock.mossHue,weather.wind);
+    const [x,y]=points[root.knots.length-2];
+    const tip=root.knots.at(-1)!;
+    assert.ok((x-tip.x)*Math.sign(weather.wind)>root.length*.35);
+    assert.ok(y<tip.y-50);
+    assert.ok(Math.abs(x)<rock.w*.6+rootSideReach(rock,weather.wind)+15);
+    Object.assign(player,{x:rock.x+x-9,y:rock.y+root.offset+y+32,
+      grounded:false,landedRockId:null,jumpsRemaining:0});
+    stepWorld(world,{...idle,grabPressed:true},1/60,fixed,physics);
+    assert.equal(player.grip?.rock,rock);
+    assert.ok(player.grip!.distance>root.length-12);
+    for(let i=0;i<500 && player.grip;i++) {
+      stepWorld(world,{...idle,climb:true},1/60,fixed,physics);
+    }
+    assert.equal(player.landedRockId,rock.id);
+    assert.equal(player.jumpsRemaining,CONFIG.maxJumps);
+  }
+});
 
 test('a long root can be caught near its tip, swung offscreen and climbed to the ledge', async t => {
   const rapier = await createLandingPhysics();
