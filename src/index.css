@@ -58,12 +58,14 @@
 .pause-screen {
   --accent: #2dd4bf;
   --accent-hover: #5eead4;
+  --accent-deep: #0f766e;
   --accent-rgb: 45, 212, 191;
 }
 
 .pause-screen--dead {
   --accent: #ff5a19;
   --accent-hover: #ff9024;
+  --accent-deep: #9a2c0a;
   --accent-rgb: 255, 90, 25;
 }
 
@@ -178,80 +180,366 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Action buttons ──────────────────────────────────────────────── */
+/* ── CTA buttons: floating-island slab + rune seal ───────────────── */
 
-.game-action-primary {
+.cta {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.7rem;
+  gap: 0.65rem;
   border: none;
-  padding: 0.95rem 1.75rem;
-  background-color: var(--accent);
+  padding: 0.9rem 1.9rem 0.9rem 3.35rem;
+  background: none;
   color: #081120;
   font-family: "Barlow Condensed", "Plus Jakarta Sans", system-ui, sans-serif;
   font-weight: 800;
+  font-style: italic;
   font-size: 1.35rem;
-  letter-spacing: 0.09em;
+  line-height: 1.15;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
-  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
-  transition: transform 150ms ease, background-color 150ms ease;
   cursor: pointer;
+  filter: drop-shadow(3px 5px 0 rgba(7, 16, 31, 0.42));
+  transition: transform 150ms ease, filter 150ms ease;
 }
 
-.game-action-primary--hero {
-  padding: 1rem 2.15rem;
-  font-size: 1.55rem;
+/* Room for the rock teeth and vines hanging under the slab. */
+.cta--primary {
+  margin-bottom: 0.85rem;
+}
+
+.cta--hero {
+  padding: 1rem 2.35rem 1rem 3.65rem;
+  font-size: 1.7rem;
   gap: 0.8rem;
+  margin-bottom: 1.05rem;
 }
 
-.game-action-primary:hover {
-  background-color: var(--accent-hover);
-  transform: translateX(3px);
+.cta--wide {
+  padding-left: 3.4rem;
+  padding-right: 3.4rem;
 }
 
-.game-action-primary:active {
-  transform: translateY(1px);
+@media (max-width: 639px) {
+  .cta--wide {
+    width: 100%;
+  }
 }
 
-.game-action-primary:focus-visible {
+.cta:hover {
+  transform: translate(-2px, -3px);
+  filter: drop-shadow(5px 8px 0 rgba(7, 16, 31, 0.42));
+}
+
+.cta:active {
+  transform: translate(0, 1px);
+  filter: drop-shadow(2px 3px 0 rgba(7, 16, 31, 0.42));
+}
+
+.cta:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.92);
+  filter: drop-shadow(0 0 0.3rem rgba(248, 250, 252, 0.95))
+    drop-shadow(3px 5px 0 rgba(7, 16, 31, 0.42));
 }
 
-.game-action-ghost {
+/* Chipped cliff-slab silhouette with a serrated claw edge. */
+.cta-face {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-color: var(--accent-deep);
+  clip-path: polygon(
+    14px 0,
+    58% 0,
+    60% 7px,
+    62% 0,
+    calc(100% - 12px) 0,
+    100% 34%,
+    calc(100% - 12px) 50%,
+    100% 68%,
+    calc(100% - 24px) 100%,
+    18px 100%,
+    0 calc(100% - 14px),
+    0 14px
+  );
+}
+
+.cta-inner {
+  position: absolute;
+  inset: 3px;
+  background-color: var(--accent);
+  clip-path: polygon(
+    12px 0,
+    58% 0,
+    60% 5px,
+    62% 0,
+    calc(100% - 10px) 0,
+    100% 34%,
+    calc(100% - 11px) 50%,
+    100% 68%,
+    calc(100% - 21px) 100%,
+    16px 100%,
+    0 calc(100% - 12px),
+    0 12px
+  );
+  transition: background-color 150ms ease;
+}
+
+/* Flat jade facets (or ember facets in Game Over). */
+.cta-inner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: rgba(255, 255, 255, 0.16);
+  clip-path: polygon(0 0, 46% 0, 33% 100%, 0 100%);
+}
+
+.cta-inner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: rgba(8, 17, 32, 0.14);
+  clip-path: polygon(33% 100%, 100% 100%, 100% 70%);
+}
+
+.cta:hover .cta-inner {
+  background-color: var(--accent-hover);
+}
+
+/* Moss crown: grass and moss tufts gripping the top of the slab. */
+.cta-moss {
+  position: absolute;
+  top: -7px;
+  left: 7px;
+  right: 7px;
+  z-index: 2;
+  display: block;
+  height: 17px;
+  pointer-events: none;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cta--hero .cta-moss {
+  top: -8px;
+  left: 9px;
+  right: 9px;
+  height: 19px;
+}
+
+.cta:hover .cta-moss {
+  transform: translateY(-1.5px);
+}
+
+/* Rock underside: jagged cliff teeth, cracks and embedded crystals. */
+.cta-rock {
+  position: absolute;
+  right: 9px;
+  bottom: -16px;
+  left: 9px;
+  z-index: 0;
+  display: block;
+  height: 26px;
+  pointer-events: none;
+}
+
+.cta--hero .cta-rock {
+  right: 11px;
+  bottom: -17px;
+  left: 11px;
+  height: 28px;
+}
+
+.cta-rock__crystal {
+  fill: var(--accent);
+  filter: drop-shadow(0 0 2px rgba(var(--accent-rgb), 0.55));
+  transition: filter 150ms ease;
+}
+
+.cta-rock__crystal--bright {
+  fill: var(--accent-hover);
+}
+
+.cta:hover .cta-rock__crystal {
+  filter: drop-shadow(0 0 4px rgba(var(--accent-rgb), 0.95));
+}
+
+/* Leafy sprigs: one spilling over the right edge, one under the left lip. */
+.cta-vine {
+  position: absolute;
+  z-index: 2;
+  display: block;
+  width: 2.75rem;
+  height: 3rem;
+  pointer-events: none;
+  transform-origin: 30% 8%;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cta-vine--right {
+  top: 0.5rem;
+  right: -1.75rem;
+  transform: rotate(7deg);
+}
+
+.cta-vine--left {
+  bottom: -1.25rem;
+  left: 0.35rem;
+  width: 2.15rem;
+  height: 2.35rem;
+  transform: rotate(-22deg);
+}
+
+.cta:hover .cta-vine--right {
+  transform: translateY(-1px) rotate(13deg);
+}
+
+.cta:hover .cta-vine--left {
+  transform: translateX(-2px) rotate(-29deg);
+}
+
+/* Scorched island in Game Over: withered moss and glowing ember crystals. */
+.pause-screen--dead .cta--primary .cta-moss,
+.pause-screen--dead .cta--primary .cta-vine {
+  filter: sepia(0.75) saturate(0.65) brightness(0.72);
+}
+
+.pause-screen--dead .cta--primary .cta-rock {
+  filter: brightness(0.82);
+}
+
+.cta-label {
+  position: relative;
+  z-index: 3;
+  padding-right: 0.06em;
+  white-space: nowrap;
+}
+
+.cta .game-key {
+  position: relative;
+  z-index: 3;
+  font-style: normal;
+}
+
+.cta--primary .game-key {
+  border-color: rgba(8, 17, 32, 0.75);
+  background-color: #081120;
+  color: var(--accent-hover);
+}
+
+.cta--primary:hover .game-key {
+  color: #ffffff;
+}
+
+/* Rune seal: carved ruin medallion mounted on the banner edge. */
+.cta-sigil {
+  position: absolute;
+  left: -0.8rem;
+  top: 50%;
+  z-index: 3;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 2.85rem;
+  height: 2.85rem;
+  border-radius: 999px;
+  background-color: #081120;
+  color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-deep);
+  transform: translateY(-50%);
+  transition: color 150ms ease;
+}
+
+.cta--hero .cta-sigil {
+  left: -0.9rem;
+  width: 3.1rem;
+  height: 3.1rem;
+}
+
+.cta-sigil__ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--accent);
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms ease;
+}
+
+.cta:hover .cta-sigil {
+  color: var(--accent-hover);
+}
+
+.cta:hover .cta-sigil__ring {
+  color: var(--accent-hover);
+  transform: rotate(45deg);
+}
+
+.cta-sigil > :not(.cta-sigil__ring) {
+  position: relative;
+  z-index: 1;
+}
+
+.cta-icon {
+  position: relative;
+  z-index: 3;
+  display: inline-flex;
+}
+
+/* Secondary CTA: quiet obsidian shard with a teal edge on hover. */
+.cta--ghost {
   gap: 0.55rem;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  padding: 0.88rem 1.15rem;
-  background-color: transparent;
-  color: rgba(241, 245, 249, 0.85);
-  font-family: "Barlow Condensed", "Plus Jakarta Sans", system-ui, sans-serif;
-  font-weight: 700;
+  padding: 0.85rem 1.15rem 0.85rem 1rem;
+  color: rgba(241, 245, 249, 0.88);
   font-size: 1.02rem;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
-  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
-  cursor: pointer;
+  letter-spacing: 0.1em;
+  filter: drop-shadow(2px 3px 0 rgba(7, 16, 31, 0.35));
 }
 
-.game-action-ghost:hover {
-  border-color: rgba(var(--accent-rgb), 0.65);
-  background-color: rgba(var(--accent-rgb), 0.12);
+.cta--ghost .cta-face {
+  background-color: rgba(255, 255, 255, 0.22);
+  clip-path: polygon(
+    10px 0,
+    calc(100% - 10px) 0,
+    100% 50%,
+    calc(100% - 16px) 100%,
+    10px 100%,
+    0 calc(100% - 10px),
+    0 10px
+  );
+}
+
+.cta--ghost .cta-inner {
+  background-color: rgba(7, 16, 31, 0.76);
+  clip-path: polygon(
+    9px 0,
+    calc(100% - 9px) 0,
+    100% 50%,
+    calc(100% - 14px) 100%,
+    9px 100%,
+    0 calc(100% - 9px),
+    0 9px
+  );
+}
+
+.cta--ghost .cta-inner::before,
+.cta--ghost .cta-inner::after {
+  display: none;
+}
+
+.cta--ghost:hover {
   color: #ffffff;
-  transform: translateX(2px);
 }
 
-.game-action-ghost:active {
-  transform: translateY(1px);
+.cta--ghost:hover .cta-face {
+  background-color: var(--accent-hover);
 }
 
-.game-action-ghost:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px rgba(var(--accent-rgb), 0.85);
+.cta--ghost:hover .cta-inner {
+  background-color: rgba(7, 16, 31, 0.88);
+}
+
+.cta--ghost:hover .cta-icon {
+  color: var(--accent-hover);
 }
 
 .game-key {
@@ -441,8 +729,13 @@
     animation: none;
   }
 
-  .game-action-primary,
-  .game-action-ghost,
+  .cta,
+  .cta-inner,
+  .cta-sigil,
+  .cta-sigil__ring,
+  .cta-moss,
+  .cta-vine,
+  .cta-rock__crystal,
   .game-range::-webkit-slider-thumb,
   .hud-action,
   .hud-touch {
