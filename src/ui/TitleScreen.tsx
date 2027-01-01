@@ -1,5 +1,6 @@
 import { CrestMark, CrownIcon, PlayIcon } from './icons';
 import { KeyCap } from './KeyCap';
+import { ActionButton } from './ActionButton';
 
 type TitleScreenProps = {
   bestMeters: number;
@@ -30,16 +31,16 @@ export function TitleScreen({ bestMeters, onStart }: TitleScreenProps) {
           Climb the islands. Wake the dragon. Outrun its fire.
         </p>
 
-        <button
-          type="button"
-          data-start="true"
+        <ActionButton
+          start
+          size="hero"
+          icon={<PlayIcon className="h-5 w-5" />}
+          keyHint="Enter"
           onClick={onStart}
-          className="game-action-primary game-action-primary--hero mt-7"
+          className="mt-7"
         >
-          <PlayIcon className="h-4 w-4" />
-          <span>Start Climb</span>
-          <KeyCap>Enter</KeyCap>
-        </button>
+          Start Climb
+        </ActionButton>
 
         {bestMeters > 0 && (
           <div className="mt-4 flex items-center gap-2 [text-shadow:0_1px_4px_rgba(7,16,31,0.7)]">
